@@ -68,17 +68,33 @@ class PdfModelVersionListener
         }
     }
 
-    /** In the transaction of the flush: the template and its versions change code together. */
+    /**
+     * In the transaction of the flush: the template and its versions change code together.
+     *
+     * When the id already has versions under the new code (history of another template, before an import), the two
+     * histories are not mixed: their numbers would collide. The versions of the old code stay under it.
+     */
     public function preUpdate(PreUpdateEventArgs $args): void
     {
         $model = $args->getObject();
         if (!$model instanceof PdfModelInterface || $model->getId() === null || !$args->hasChangedField('code')) {
             return;
         }
+        $oldCode = (string)$args->getOldValue('code');
+        $newCode = (string)$args->getNewValue('code');
 
         /** @var PdfModelVersionRepository $repository */
         $repository = $args->getObjectManager()->getRepository(PdfModelVersion::class);
-        $repository->renameModel($model->getId(), (string)$args->getOldValue('code'), (string)$args->getNewValue('code'));
+        try {
+            if ($repository->hasVersions($model)) { // id and new code
+                $this->logger?->warning('PDF template ' . $oldCode . ' renamed ' . $newCode . ': its history stays under ' . $oldCode . ', the id ' . $model->getId() . ' already has versions under ' . $newCode);
+
+                return;
+            }
+            $repository->renameModel($model->getId(), $oldCode, $newCode);
+        } catch (\Throwable $e) {
+            $this->logger?->error('PDF template ' . $oldCode . ' renamed ' . $newCode . ': history not renamed: ' . $e->getMessage(), ['exception' => $e]);
+        }
     }
 
     public function postFlush(PostFlushEventArgs $args): void

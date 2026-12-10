@@ -87,4 +87,28 @@ class PdfModelVersionListenerTest extends VersionTestCase
 
         $this->assertSame(['BON_LIVRAISON', 'BL'], array_map(fn ($version): ?string => $version->getModelCode(), $this->savedVersions()));
     }
+
+    /**
+     * After an import, the id may already have a history under the new code: the two histories are not mixed (their
+     * numbers would collide), the template is renamed and the old history stays under its code.
+     */
+    public function testChangeToACodeAlreadyInTheHistoryOfTheIdKeepsTheHistoriesApart(): void
+    {
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects($this->once())->method('warning');
+        $em = $this->entityManager();
+        $em->getEventManager()->addEventListener([Events::preUpdate, Events::postFlush], new PdfModelVersionListener($this->recorder(), $logger));
+        $model = (new PdfModel())->setCode('FACTURE')->setLibelle('Invoice')->setPath('facture.docx');
+        $em->persist($model);
+        $em->flush();
+        $this->savedVersion($this->model((int)$model->getId(), 'DEVIS'), 1, 'old quote of this id');
+        $this->savedVersion($model, 1, 'invoice');
+
+        $model->setCode('DEVIS');
+        $em->flush();
+
+        $this->assertSame(['DEVIS', 'FACTURE'], array_map(fn ($version): ?string => $version->getModelCode(), $this->savedVersions()));
+        $em->clear();
+        $this->assertSame('DEVIS', $em->find(PdfModel::class, $model->getId())?->getCode());
+    }
 }

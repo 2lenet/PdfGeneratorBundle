@@ -10,7 +10,7 @@
         "php": "^8.4",
         "alexanderpavlov/pdfmerger": "^1.0",
         "doctrine/doctrine-bundle": "^2.10 || ^3.0",
-        "doctrine/orm": "^2.6 || ^3.0",
+        "doctrine/orm": "^2.10 || ^3.0",
         "laminas/laminas-escaper": "^2.11",
         "laminas/laminas-stdlib": "^3.15",
         "phpoffice/phpword": "^0.18",

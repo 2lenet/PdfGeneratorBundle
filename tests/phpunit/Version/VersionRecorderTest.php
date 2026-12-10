@@ -152,6 +152,25 @@ class VersionRecorderTest extends VersionTestCase
     }
 
     /**
+     * In the transaction of the caller (restoration), a failed insertion can abort this transaction (PostgreSQL, or
+     * DBAL 3 without savepoints): no other attempt, the error goes up.
+     */
+    public function testNumberTakenMeanwhileInATransactionIsNotTriedAgain(): void
+    {
+        $recorder = $this->recorder();
+        $model = $this->model(7);
+        $em = $this->entityManager();
+        $this->savedVersion($model, 1, 'concurrent upload');
+        $this->versionRepository()->staleNumbers = [1];
+        $recorder->record($model, $this->templateFile('abc.docx', 'mine'), 'bl.docx');
+        $em->getConnection()->beginTransaction();
+
+        $this->expectException(UniqueConstraintViolationException::class);
+
+        $recorder->flush($em);
+    }
+
+    /**
      * The versions are inserted without a flush of the entity manager: no flush in a postFlush listener, so the
      * postFlush listeners of the application are not called again.
      */

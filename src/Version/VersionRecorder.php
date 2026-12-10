@@ -22,7 +22,11 @@ use Symfony\Contracts\Service\ResetInterface;
  */
 class VersionRecorder implements ResetInterface
 {
-    /** Insertions of a version whose number was taken meanwhile by another upload of the same template. */
+    /**
+     * Insertions of a version whose number was taken meanwhile by another upload of the same template. Outside a
+     * transaction only: in the transaction of the caller (restoration), a failed insertion can abort this transaction
+     * (PostgreSQL, or DBAL 3 without savepoints), so the error goes up at once.
+     */
     public const MAX_ATTEMPTS = 3;
 
     /** @var list<array{model: PdfModelInterface, version: PdfModelVersion}> */
@@ -44,9 +48,12 @@ class VersionRecorder implements ResetInterface
      * A file of a template that was not uploaded, or before the history (designer, import of an archive, existing
      * template): dated by $createdAt, its author is unknown.
      */
-    public function recordExisting(PdfModelInterface $model, string $file, string $originalName, \DateTimeImmutable $createdAt): void
+    public function recordExisting(PdfModelInterface $model, string $file, string $originalName, \DateTimeImmutable $createdAt): PdfModelVersion
     {
-        $this->add($model, $this->copy($file, $originalName), $createdAt, null);
+        $version = $this->copy($file, $originalName);
+        $this->add($model, $version, $createdAt, null);
+
+        return $version;
     }
 
     /** A version put back as the current file of its template: new version sharing the stored copy. */
@@ -75,6 +82,7 @@ class VersionRecorder implements ResetInterface
         $repository = $em->getRepository(PdfModelVersion::class);
         $metadata = $em->getClassMetadata(PdfModelVersion::class);
         $connection = $em->getConnection();
+        $attempts = $connection->isTransactionActive() ? 1 : self::MAX_ATTEMPTS;
         $numbers = new \WeakMap();
         foreach ($pending as ['model' => $model, 'version' => $version]) {
             $version->setModelId($model->getId())->setModelCode($model->getCode());
@@ -87,7 +95,7 @@ class VersionRecorder implements ResetInterface
                     break;
                 } catch (UniqueConstraintViolationException $e) {
                     // number taken by another upload of the template since nextNumber(): unique index
-                    if ($attempt >= self::MAX_ATTEMPTS) {
+                    if ($attempt >= $attempts) {
                         throw $e;
                     }
                     $numbers[$model] = $repository->nextNumber($model);
@@ -103,9 +111,6 @@ class VersionRecorder implements ResetInterface
     }
 
     /**
-     * In a transaction of its own, or a savepoint in the transaction of the caller: a failed insertion does not abort
-     * this transaction (PostgreSQL), so the next attempt can run.
-     *
      * @param ClassMetadata<PdfModelVersion> $metadata
      */
     private function insert(Connection $connection, ClassMetadata $metadata, PdfModelVersion $version): void
@@ -121,15 +126,7 @@ class VersionRecorder implements ResetInterface
             $types[$column] = (string)$metadata->getTypeOfField($field);
         }
 
-        $connection->beginTransaction();
-        try {
-            $connection->insert($metadata->getTableName(), $values, $types);
-            $connection->commit();
-        } catch (\Throwable $e) {
-            $connection->rollBack();
-
-            throw $e;
-        }
+        $connection->insert($metadata->getTableName(), $values, $types);
     }
 
     private function copy(string $file, string $originalName): PdfModelVersion

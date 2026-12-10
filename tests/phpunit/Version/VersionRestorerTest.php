@@ -157,5 +157,6 @@ class VersionRestorerTest extends VersionTestCase
         $this->assertSame('current.docx', $model->getPath());
         $this->assertStringEqualsFile($this->dir . 'current.docx', 'designer');
         $this->assertSame(['.versions', 'current.docx'], array_values(array_diff(scandir($this->dir) ?: [], ['.', '..'])));
+        $this->assertCount(1, array_diff(scandir($this->dir . '.versions') ?: [], ['.', '..']), 'no copy without its version');
     }
 }

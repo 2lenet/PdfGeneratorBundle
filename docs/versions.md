@@ -24,10 +24,13 @@ The versions are stored in the `lle_pdf_model_version` table, without a foreign 
 [import of an archive](transfer.md) empties and refills that table with the ids of the source platform, which a
 foreign key would block. The versions of a template are those of its id **and** its code: after an import, a template
 that has the id of another template of this platform does not show its history. When the code of a template changes,
-its versions follow it. The history of a deleted template is kept.
+its versions follow it, unless its id already has versions under the new code (history of another template, before an
+import): the two histories are not mixed, the old one stays under the old code and a warning is logged. The history of
+a deleted template is kept.
 
 A unique index on (`model_id`, `model_code`, `number`) prevents two versions with the same number: when two uploads
-of the same template save their version at the same time, the second one takes the next number.
+of the same template save their version at the same time, the second one takes the next number (up to 3 attempts).
+In a restoration, which saves in a transaction, there is no other attempt: the restoration fails and can be done again.
 
 The files are copied in the hidden folder `.versions/` of the templates folder (`lle_pdf_generator.path`). The export
 of the templates skips hidden elements and the import does not touch them: the history stays on its platform. Back up
@@ -82,8 +85,8 @@ A restoration:
 3. saves the template and a new version (`restoredFrom`) in one transaction;
 4. deletes the previous current file, which now always has a copy in `.versions/`.
 
-If saving fails (database error), the template keeps its file, the copy of step 2 is removed and an error message is
-shown.
+If saving fails (database error), nothing is saved: the template keeps its file, the copies made in steps 1 and 2 are
+removed and an error message is shown.
 
 ## Existing templates
 
