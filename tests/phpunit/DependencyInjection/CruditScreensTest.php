@@ -2,7 +2,9 @@
 
 namespace Lle\PdfGeneratorBundle\Tests\DependencyInjection;
 
+use Lle\CredentialBundle\LleCredentialBundle;
 use Lle\CruditBundle\LleCruditBundle;
+use Lle\PdfGeneratorBundle\Credential\PdfModelCredentialWarmup;
 use Lle\PdfGeneratorBundle\Crudit\Config\PdfModelCrudConfig;
 use Lle\PdfGeneratorBundle\Controller\Crudit\PdfModelController;
 use Lle\PdfGeneratorBundle\DependencyInjection\LlePdfGeneratorExtension;
@@ -79,5 +81,19 @@ class CruditScreensTest extends TestCase
 
         $this->assertTrue($container->getParameter('lle.pdf.crudit.enabled'));
         $this->assertTrue($container->getDefinition(CruditReportGenerator::class)->hasTag('lle.pdf.generator'));
+    }
+
+    public function testWithoutCredentialBundleTheRolesAreNotRegistered(): void
+    {
+        $container = $this->container([]);
+
+        $this->assertFalse($container->hasDefinition(PdfModelCredentialWarmup::class));
+    }
+
+    public function testWithCredentialBundleTheWarmupRegistersTheRoles(): void
+    {
+        $container = $this->container(['LleCredentialBundle' => LleCredentialBundle::class]);
+
+        $this->assertTrue($container->getDefinition(PdfModelCredentialWarmup::class)->hasTag('credential.warmup'));
     }
 }

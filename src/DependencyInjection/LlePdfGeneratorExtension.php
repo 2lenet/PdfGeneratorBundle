@@ -54,13 +54,23 @@ class LlePdfGeneratorExtension extends Extension
         if ($screens) {
             $loader->load('services_crudit.yaml');
         }
+
+        // roles registered by lle:credential:warmup: only when CredentialBundle is installed (optional dependency)
+        if (self::hasBundle($container, 'LleCredentialBundle')) {
+            $loader->load('services_credential.yaml');
+        }
     }
 
     public static function hasCrudit(ContainerBuilder $container): bool
     {
+        return self::hasBundle($container, 'LleCruditBundle');
+    }
+
+    private static function hasBundle(ContainerBuilder $container, string $name): bool
+    {
         /** @var array<string, class-string> $bundles */
         $bundles = $container->hasParameter('kernel.bundles') ? $container->getParameter('kernel.bundles') : [];
 
-        return isset($bundles['LleCruditBundle']);
+        return isset($bundles[$name]);
     }
 }
