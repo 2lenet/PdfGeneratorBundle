@@ -8,12 +8,15 @@ use Lle\PdfGeneratorBundle\Repository\PdfModelVersionRepository;
 /**
  * A file uploaded for a template (PdfModelInterface), kept in the versions folder (VersionStorage) with its author.
  *
- * The template is referenced by its id, without a foreign key: the import of an archive empties then refills the
- * templates table (ids kept), which a foreign key would block, or empty the history with a cascade.
+ * The template is referenced by its id and its code, without a foreign key: the import of an archive empties then
+ * refills the templates table with the ids of the source platform, which a foreign key would block, or empty the
+ * history with a cascade. The code tells apart the template that now has the id of another one.
+ *
+ * Versions are inserted directly with DBAL (VersionRecorder): they are not managed by the entity manager when saved.
  */
 #[ORM\Entity(repositoryClass: PdfModelVersionRepository::class)]
 #[ORM\Table(name: 'lle_pdf_model_version')]
-#[ORM\Index(name: 'idx_pdf_model_version_model', columns: ['model_id'])]
+#[ORM\UniqueConstraint(name: 'uniq_pdf_model_version_number', columns: ['model_id', 'model_code', 'number'])]
 class PdfModelVersion
 {
     #[ORM\Id]
@@ -24,7 +27,7 @@ class PdfModelVersion
     #[ORM\Column(name: 'model_id', type: 'integer')]
     private ?int $modelId = null;
 
-    /** Code of the template when the file was uploaded. */
+    /** Code of the template, kept up to date when it changes (PdfModelVersionListener). */
     #[ORM\Column(name: 'model_code', type: 'string', length: 50)]
     private ?string $modelCode = null;
 
@@ -35,6 +38,10 @@ class PdfModelVersion
     /** Name of the copy in the versions folder. */
     #[ORM\Column(name: 'stored_name', type: 'string', length: 255)]
     private ?string $storedName = null;
+
+    /** SHA-256 of the content: tells which version is the current file of the template. */
+    #[ORM\Column(type: 'string', length: 64)]
+    private ?string $hash = null;
 
     /** Name of the file on the computer of the author. */
     #[ORM\Column(name: 'original_name', type: 'string', length: 255)]
@@ -104,6 +111,18 @@ class PdfModelVersion
     public function setStoredName(?string $storedName): self
     {
         $this->storedName = $storedName;
+
+        return $this;
+    }
+
+    public function getHash(): ?string
+    {
+        return $this->hash;
+    }
+
+    public function setHash(?string $hash): self
+    {
+        $this->hash = $hash;
 
         return $this;
     }

@@ -4,8 +4,11 @@ namespace Lle\PdfGeneratorBundle\EventListener;
 
 use Doctrine\Bundle\DoctrineBundle\Attribute\AsDoctrineListener;
 use Doctrine\ORM\Event\PostFlushEventArgs;
+use Doctrine\ORM\Event\PreUpdateEventArgs;
 use Doctrine\ORM\Events as DoctrineEvents;
 use Lle\PdfGeneratorBundle\Entity\PdfModelInterface;
+use Lle\PdfGeneratorBundle\Entity\PdfModelVersion;
+use Lle\PdfGeneratorBundle\Repository\PdfModelVersionRepository;
 use Lle\PdfGeneratorBundle\Version\VersionRecorder;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
@@ -14,13 +17,15 @@ use Vich\UploaderBundle\Event\Event;
 use Vich\UploaderBundle\Event\Events as VichEvents;
 
 /**
- * Records a version at each upload of a template file (Vich), saved after the flush of the template.
+ * Records a version at each upload of a template file (Vich), saved after the flush of the template, and keeps the
+ * code of the versions up to date when the code of their template changes.
  *
  * A failure of the history is logged and does not stop the upload: Vich has already deleted the previous file, so
  * cancelling the flush would leave the template pointing to a deleted file.
  */
 #[AsEventListener(event: VichEvents::PRE_UPLOAD, method: 'onPreUpload')]
 #[AsEventListener(event: VichEvents::POST_UPLOAD, method: 'onPostUpload')]
+#[AsDoctrineListener(event: DoctrineEvents::preUpdate)]
 #[AsDoctrineListener(event: DoctrineEvents::postFlush)]
 class PdfModelVersionListener
 {
@@ -61,6 +66,19 @@ class PdfModelVersionListener
         } catch (\Throwable $e) {
             $this->logger?->error('PDF template ' . $model->getCode() . ': file uploaded without its version: ' . $e->getMessage(), ['exception' => $e]);
         }
+    }
+
+    /** In the transaction of the flush: the template and its versions change code together. */
+    public function preUpdate(PreUpdateEventArgs $args): void
+    {
+        $model = $args->getObject();
+        if (!$model instanceof PdfModelInterface || $model->getId() === null || !$args->hasChangedField('code')) {
+            return;
+        }
+
+        /** @var PdfModelVersionRepository $repository */
+        $repository = $args->getObjectManager()->getRepository(PdfModelVersion::class);
+        $repository->renameModel($model->getId(), (string)$args->getOldValue('code'), (string)$args->getNewValue('code'));
     }
 
     public function postFlush(PostFlushEventArgs $args): void

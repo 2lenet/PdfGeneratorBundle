@@ -2,6 +2,7 @@
 
 namespace Lle\PdfGeneratorBundle\Version;
 
+use Lle\PdfGeneratorBundle\Entity\PdfModelInterface;
 use Lle\PdfGeneratorBundle\Generator\PdfGenerator;
 
 /**
@@ -46,6 +47,27 @@ class VersionStorage
         }
 
         return $this->dir() . '/' . $storedName;
+    }
+
+    /**
+     * Current file of a template, when it is a single file of the templates folder: not a tcpdf class, nor several
+     * resources, nor a path leaving the folder. Null otherwise, or when the file is missing.
+     */
+    public function currentFile(PdfModelInterface $model): ?string
+    {
+        $path = (string)$model->getPath();
+        if (str_contains($path, ',') || !PdfGenerator::isRelativePath($path)) {
+            return null;
+        }
+        $file = $this->templatesDir() . '/' . $path;
+
+        return is_file($file) ? $file : null;
+    }
+
+    /** Fingerprint of the content of a file (PdfModelVersion::$hash). */
+    public function hash(string $file): string
+    {
+        return @hash_file('sha256', $file) ?: throw new \RuntimeException('Cannot read ' . $file);
     }
 
     /** Templates folder (lle_pdf_generator.path), without trailing slash. */

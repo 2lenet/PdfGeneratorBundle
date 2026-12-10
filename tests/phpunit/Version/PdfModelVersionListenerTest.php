@@ -3,6 +3,8 @@
 namespace Lle\PdfGeneratorBundle\Tests\Version;
 
 use Doctrine\ORM\Event\PostFlushEventArgs;
+use Doctrine\ORM\Events;
+use Lle\PdfGeneratorBundle\Entity\PdfModel;
 use Lle\PdfGeneratorBundle\EventListener\PdfModelVersionListener;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpFoundation\File\File;
@@ -34,9 +36,10 @@ class PdfModelVersionListenerTest extends VersionTestCase
         $listener->onPostUpload(new Event($model, $mapping));
         $listener->postFlush(new PostFlushEventArgs($this->entityManager()));
 
-        $this->assertCount(1, $this->persisted);
-        $this->assertSame('Bon livraison 2026.docx', $this->persisted[0]->getOriginalName());
-        $this->assertSame(8, $this->persisted[0]->getSize());
+        $versions = $this->savedVersions();
+        $this->assertCount(1, $versions);
+        $this->assertSame('Bon livraison 2026.docx', $versions[0]->getOriginalName());
+        $this->assertSame(8, $versions[0]->getSize());
     }
 
     public function testUploadOfAnotherEntityIsIgnored(): void
@@ -47,7 +50,7 @@ class PdfModelVersionListenerTest extends VersionTestCase
         $listener->onPostUpload($event);
         $listener->postFlush(new PostFlushEventArgs($this->entityManager()));
 
-        $this->assertSame([], $this->persisted);
+        $this->assertSame([], $this->savedVersions());
     }
 
     /**
@@ -65,6 +68,23 @@ class PdfModelVersionListenerTest extends VersionTestCase
         $listener->onPostUpload($event);
         $listener->postFlush(new PostFlushEventArgs($this->entityManager()));
 
-        $this->assertSame([], $this->persisted);
+        $this->assertSame([], $this->savedVersions());
+    }
+
+    /** The history is linked to the id and the code of the template: it follows a change of code. */
+    public function testChangeOfCodeKeepsTheHistoryOfTheTemplate(): void
+    {
+        $em = $this->entityManager();
+        $em->getEventManager()->addEventListener([Events::preUpdate, Events::postFlush], new PdfModelVersionListener($this->recorder()));
+        $model = (new PdfModel())->setCode('BL')->setLibelle('Delivery')->setPath('bl.docx');
+        $em->persist($model);
+        $em->flush();
+        $this->savedVersion($model, 1, 'first');
+        $this->savedVersion($this->model(99, 'BL'), 1, 'another template with the old code');
+
+        $model->setCode('BON_LIVRAISON');
+        $em->flush();
+
+        $this->assertSame(['BON_LIVRAISON', 'BL'], array_map(fn ($version): ?string => $version->getModelCode(), $this->savedVersions()));
     }
 }

@@ -3,29 +3,32 @@
 namespace Lle\PdfGeneratorBundle\Repository;
 
 use Doctrine\ORM\EntityRepository;
+use Doctrine\ORM\QueryBuilder;
+use Lle\PdfGeneratorBundle\Entity\PdfModelInterface;
 use Lle\PdfGeneratorBundle\Entity\PdfModelVersion;
 
 /**
+ * The versions of a template are those of its id and its code: after the import of an archive, an id can be the one
+ * of another template of this platform (PdfModelVersion).
+ *
  * @extends EntityRepository<PdfModelVersion>
  */
 class PdfModelVersionRepository extends EntityRepository
 {
     /** Number of the next version of a template: 1 for its first file. */
-    public function nextNumber(int $modelId): int
+    public function nextNumber(PdfModelInterface $model): int
     {
-        $max = $this->createQueryBuilder('version')
+        $max = $this->ofModel($model)
             ->select('MAX(version.number)')
-            ->where('version.modelId = :modelId')
-            ->setParameter('modelId', $modelId)
             ->getQuery()
             ->getSingleScalarResult();
 
         return (int)$max + 1;
     }
 
-    public function hasVersions(int $modelId): bool
+    public function hasVersions(PdfModelInterface $model): bool
     {
-        return $this->count(['modelId' => $modelId]) > 0;
+        return $this->count(['modelId' => $model->getId() ?? 0, 'modelCode' => (string)$model->getCode()]) > 0;
     }
 
     /**
@@ -33,8 +36,54 @@ class PdfModelVersionRepository extends EntityRepository
      *
      * @return list<PdfModelVersion>
      */
-    public function findByModel(int $modelId): array
+    public function findByModel(PdfModelInterface $model): array
     {
-        return $this->findBy(['modelId' => $modelId], ['number' => 'DESC']);
+        /** @var list<PdfModelVersion> $versions */
+        $versions = $this->ofModel($model)
+            ->orderBy('version.number', 'DESC')
+            ->getQuery()
+            ->getResult();
+
+        return $versions;
+    }
+
+    /** Last version of a template with this content. */
+    public function findLastWithHash(PdfModelInterface $model, string $hash): ?PdfModelVersion
+    {
+        /** @var ?PdfModelVersion $version */
+        $version = $this->ofModel($model)
+            ->andWhere('version.hash = :hash')
+            ->setParameter('hash', $hash)
+            ->orderBy('version.number', 'DESC')
+            ->setMaxResults(1)
+            ->getQuery()
+            ->getOneOrNullResult();
+
+        return $version;
+    }
+
+    /** The code of a template changed: its versions follow it. */
+    public function renameModel(int $modelId, string $oldCode, string $newCode): void
+    {
+        $this->createQueryBuilder('version')
+            ->update()
+            ->set('version.modelCode', ':newCode')
+            ->where('version.modelId = :modelId')
+            ->andWhere('version.modelCode = :oldCode')
+            ->setParameter('newCode', $newCode)
+            ->setParameter('modelId', $modelId)
+            ->setParameter('oldCode', $oldCode)
+            ->getQuery()
+            ->execute();
+    }
+
+    private function ofModel(PdfModelInterface $model): QueryBuilder
+    {
+        // a template not saved yet (no id) has no version
+        return $this->createQueryBuilder('version')
+            ->where('version.modelId = :modelId')
+            ->andWhere('version.modelCode = :modelCode')
+            ->setParameter('modelId', $model->getId() ?? 0)
+            ->setParameter('modelCode', (string)$model->getCode());
     }
 }

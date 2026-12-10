@@ -41,8 +41,8 @@ The screen is named `PDFMODEL`. All the routes of the bundle are under `/pdfmode
 | `ROLE_PDFMODEL_SHOW` / `ROLE_PDFMODEL_ACTION_RESTORE` | `lle_pdf_generator_version_download` (GET `/pdfmodel/version/{id}`) / `lle_pdf_generator_version_restore` (POST `/pdfmodel/version/{id}/restore`) |
 
 With [CredentialBundle](https://github.com/2lenet/CredentialBundle), `bin/console lle:credential:warmup` registers
-them, except `ROLE_PDFMODEL_ACTION_RESTORE` (not the role of a Crudit action): declare it in the credential warmup of
-the project. Give them to the groups. Without CredentialBundle, add them to the role hierarchy of the project.
+them all: the roles of the actions of the screen, and `ROLE_PDFMODEL_ACTION_RESTORE` (`PdfModelCredentialWarmup`). Give
+them to the groups. Without CredentialBundle, add them to the role hierarchy of the project.
 
 ## Keep your own screen
 

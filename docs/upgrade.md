@@ -4,8 +4,13 @@
 
 ### Database
 
-New table `lle_pdf_model_version` (`Lle\PdfGeneratorBundle\Entity\PdfModelVersion`): generate the migration with
-`bin/console make:migration`.
+New table `lle_pdf_model_version` (`Lle\PdfGeneratorBundle\Entity\PdfModelVersion`), with a unique index on
+(`model_id`, `model_code`, `number`): generate the migration with `bin/console make:migration`.
+
+### Disk space
+
+The copies of the files (`.versions/` in the templates folder) are never purged: see
+[Cleaning](versions.md#cleaning).
 
 ### Existing templates
 
@@ -17,8 +22,8 @@ bin/console lle:pdf-generator:init-versions
 
 ### Roles
 
-New role `ROLE_PDFMODEL_ACTION_RESTORE` (`PdfModelRoles::RESTORE`), to restore a previous file: declare it in the
-credential warmup of the project, then give it to the groups.
+New role `ROLE_PDFMODEL_ACTION_RESTORE` (`PdfModelRoles::RESTORE`), to restore a previous file:
+`bin/console lle:credential:warmup` registers it (CredentialBundle), then give it to the groups.
 
 ### Your own screen
 

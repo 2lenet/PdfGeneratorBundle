@@ -5,30 +5,53 @@ namespace Lle\PdfGeneratorBundle\Version;
 use Doctrine\ORM\EntityManagerInterface;
 use Lle\PdfGeneratorBundle\Entity\PdfModelInterface;
 use Lle\PdfGeneratorBundle\Entity\PdfModelVersion;
-use Lle\PdfGeneratorBundle\Generator\PdfGenerator;
 
 /**
  * Puts a version back as the current file of its template: the copy becomes a new file of the templates folder, the
- * old current file is deleted (it has its own copy in the versions folder) and a new version records the restoration.
+ * old current file is deleted and a new version records the restoration.
+ *
+ * On failure (database error), the template keeps its file and the copy put in the templates folder is removed.
+ *
+ * The old current file is never deleted without a copy: when no version has its content (file saved by the designer,
+ * brought by an import, or uploaded before the history), it is recorded first.
  */
 class VersionRestorer
 {
     public function __construct(
         protected VersionStorage $storage,
         protected VersionRecorder $recorder,
+        protected VersionHistory $history,
         protected EntityManagerInterface $em,
     ) {
     }
 
+    /** Whether a version belongs to a template: same id and same code (after an import, an id can change hands). */
+    public static function isVersionOf(PdfModelVersion $version, PdfModelInterface $model): bool
+    {
+        return $model->getId() !== null
+            && $version->getModelId() === $model->getId()
+            && $version->getModelCode() === $model->getCode();
+    }
+
     public function restore(PdfModelInterface $model, PdfModelVersion $version): void
     {
-        if ($model->getId() === null || $version->getModelId() !== $model->getId()) {
+        if (!self::isVersionOf($version, $model)) {
             throw new \InvalidArgumentException('The version ' . $version->getId() . ' is not a version of the template ' . $model->getCode());
         }
 
         $copy = $this->storage->path((string)$version->getStoredName());
         if (!is_file($copy)) {
             throw new \RuntimeException('File of the version ' . $version->getNumber() . ' of the template ' . $model->getCode() . ' not found');
+        }
+
+        $current = $this->storage->currentFile($model);
+        if ($current !== null && $this->history->currentVersion($model) === null) {
+            $this->recorder->recordExisting(
+                $model,
+                $current,
+                basename($current),
+                (new \DateTimeImmutable())->setTimestamp((int)filemtime($current)),
+            );
         }
 
         $dir = $this->storage->templatesDir();
@@ -38,14 +61,22 @@ class VersionRestorer
             throw new \RuntimeException('Cannot copy the version ' . $version->getNumber() . ' to the templates folder');
         }
 
-        $current = (string)$model->getPath();
+        $path = $model->getPath();
+        $updatedAt = $model->getUpdatedAt();
         $model->setPath($name)->setUpdatedAt(new \DateTime());
         $this->recorder->recordRestore($model, $version);
-        $this->em->flush();
+        try {
+            // the versions then the template, together; errors included (the listener of postFlush only logs them)
+            $this->em->wrapInTransaction(fn () => $this->recorder->flush($this->em));
+        } catch (\Throwable $e) {
+            unlink($dir . '/' . $name);
+            $model->setPath($path)->setUpdatedAt($updatedAt);
 
-        // a single file of the templates folder only (not a tcpdf class, nor several resources, nor a path leaving it)
-        if ($current !== '' && !str_contains($current, ',') && PdfGenerator::isRelativePath($current) && is_file($dir . '/' . $current)) {
-            unlink($dir . '/' . $current);
+            throw $e;
+        }
+
+        if ($current !== null) {
+            unlink($current);
         }
     }
 }

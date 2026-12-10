@@ -54,4 +54,40 @@ class VersionStorageTest extends VersionTestCase
 
         $storage->path($name);
     }
+
+    public function testCurrentFileIsTheSingleFileOfTheTemplateInTheTemplatesFolder(): void
+    {
+        $storage = $this->storage();
+        $file = $this->templateFile('bl.docx', 'current');
+
+        $this->assertSame($file, $storage->currentFile($this->model(7)->setPath('bl.docx')));
+    }
+
+    /** @return iterable<string, array{?string}> */
+    public static function pathsWithoutCurrentFile(): iterable
+    {
+        yield 'no path' => [null];
+        yield 'tcpdf class' => ['App\\Pdf\\Invoice'];
+        yield 'several resources' => ['bl.docx,cgv.pdf'];
+        yield 'missing file' => ['missing.docx'];
+        yield 'outside the templates folder' => ['../bl.docx'];
+        yield 'absolute path' => ['/etc/passwd'];
+    }
+
+    #[DataProvider('pathsWithoutCurrentFile')]
+    public function testCurrentFileIsNullWithoutASingleFileOfTheTemplatesFolder(?string $path): void
+    {
+        $storage = $this->storage();
+        $this->templateFile('bl.docx', 'current');
+
+        $this->assertNull($storage->currentFile($this->model(7)->setPath($path)));
+    }
+
+    public function testHashIsTheSha256OfTheContent(): void
+    {
+        $storage = $this->storage();
+        $file = $this->templateFile('bl.docx', 'content');
+
+        $this->assertSame(hash('sha256', 'content'), $storage->hash($file));
+    }
 }

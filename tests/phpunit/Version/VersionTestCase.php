@@ -2,36 +2,32 @@
 
 namespace Lle\PdfGeneratorBundle\Tests\Version;
 
+use Doctrine\DBAL\DriverManager;
+use Doctrine\ORM\EntityManager;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\EntityRepository;
+use Doctrine\ORM\ORMSetup;
+use Doctrine\ORM\Repository\RepositoryFactory;
+use Doctrine\ORM\Tools\SchemaTool;
 use Lle\PdfGeneratorBundle\Entity\PdfModel;
 use Lle\PdfGeneratorBundle\Entity\PdfModelVersion;
 use Lle\PdfGeneratorBundle\Generator\PdfGenerator;
-use Lle\PdfGeneratorBundle\Repository\PdfModelVersionRepository;
+use Lle\PdfGeneratorBundle\Version\VersionHistory;
 use Lle\PdfGeneratorBundle\Version\VersionRecorder;
 use Lle\PdfGeneratorBundle\Version\VersionStorage;
-use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorage;
 use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
 use Symfony\Component\Security\Core\User\InMemoryUser;
 
-/** Templates folder in a temporary directory, and an entity manager that collects the persisted versions. */
+/** Templates folder in a temporary directory, and an entity manager on an in-memory SQLite database. */
 abstract class VersionTestCase extends TestCase
 {
     protected const USER = 'alice@example.com';
 
     protected string $dir;
 
-    /** @var list<PdfModelVersion> */
-    protected array $persisted = [];
-
-    /** @var array<int, int> next version number by template id */
-    protected array $nextNumbers = [];
-
-    /** @var list<int> ids of the templates that already have versions */
-    protected array $withVersions = [];
-
-    protected int $flushes = 0;
+    private ?EntityManagerInterface $em = null;
 
     protected function setUp(): void
     {
@@ -41,6 +37,9 @@ abstract class VersionTestCase extends TestCase
 
     protected function tearDown(): void
     {
+        $this->em?->close();
+        $this->em = null;
+
         $files = new \RecursiveIteratorIterator(
             new \RecursiveDirectoryIterator($this->dir, \FilesystemIterator::SKIP_DOTS),
             \RecursiveIteratorIterator::CHILD_FIRST,
@@ -69,25 +68,68 @@ abstract class VersionTestCase extends TestCase
         return new VersionRecorder($this->storage(), $tokenStorage);
     }
 
-    protected function entityManager(): EntityManagerInterface&MockObject
+    protected function history(): VersionHistory
     {
-        $repository = $this->createMock(PdfModelVersionRepository::class);
-        $repository->method('nextNumber')->willReturnCallback(fn (int $modelId): int => $this->nextNumbers[$modelId] ?? 1);
-        $repository->method('hasVersions')->willReturnCallback(fn (int $modelId): bool => in_array($modelId, $this->withVersions, true));
-
-        $em = $this->createMock(EntityManagerInterface::class);
-        $em->method('getRepository')->with(PdfModelVersion::class)->willReturn($repository);
-        $em->method('persist')->willReturnCallback(function (object $entity): void {
-            $this->assertInstanceOf(PdfModelVersion::class, $entity);
-            $this->persisted[] = $entity;
-        });
-        $em->method('flush')->willReturnCallback(function (): void {
-            $this->flushes++;
-        });
-
-        return $em;
+        return new VersionHistory($this->storage(), $this->entityManager());
     }
 
+    protected function entityManager(): EntityManagerInterface
+    {
+        if ($this->em === null) {
+            $config = ORMSetup::createAttributeMetadataConfig([dirname(__DIR__, 3) . '/src/Entity'], true);
+            $config->enableNativeLazyObjects(true);
+            $config->setRepositoryFactory(new class () implements RepositoryFactory {
+                /** @var array<string, EntityRepository<object>> */
+                private array $repositories = [];
+
+                public function getRepository(EntityManagerInterface $entityManager, string $entityName): EntityRepository
+                {
+                    $metadata = $entityManager->getClassMetadata($entityName);
+                    $class = $metadata->getName() === PdfModelVersion::class ? StaleNumberRepository::class : EntityRepository::class;
+
+                    return $this->repositories[$metadata->getName()] ??= new $class($entityManager, $metadata);
+                }
+            });
+            $connection = DriverManager::getConnection(['driver' => 'pdo_sqlite', 'memory' => true], $config);
+            $this->em = new EntityManager($connection, $config);
+            (new SchemaTool($this->em))->createSchema([
+                $this->em->getClassMetadata(PdfModel::class),
+                $this->em->getClassMetadata(PdfModelVersion::class),
+            ]);
+        }
+
+        return $this->em;
+    }
+
+    protected function versionRepository(): StaleNumberRepository
+    {
+        /** @var StaleNumberRepository $repository */
+        $repository = $this->entityManager()->getRepository(PdfModelVersion::class);
+
+        return $repository;
+    }
+
+    /**
+     * Versions saved in the database, in the order of their insertion.
+     *
+     * @return list<PdfModelVersion>
+     */
+    protected function savedVersions(): array
+    {
+        $this->entityManager()->clear();
+
+        return $this->versionRepository()->findBy([], ['id' => 'ASC']);
+    }
+
+    /** Makes the next insertions of versions fail, as a database error would. */
+    protected function failInsertions(): void
+    {
+        $this->entityManager()->getConnection()->executeStatement(
+            "CREATE TRIGGER fail_version BEFORE INSERT ON lle_pdf_model_version BEGIN SELECT RAISE(ABORT, 'disk full'); END"
+        );
+    }
+
+    /** A template that is not saved (id given), as most tests need. */
     protected function model(int $id, string $code = 'BL'): PdfModel
     {
         return (new PdfModel())->setId($id)->setCode($code);
@@ -99,5 +141,28 @@ abstract class VersionTestCase extends TestCase
         file_put_contents($this->dir . $name, $content);
 
         return $this->dir . $name;
+    }
+
+    /** A version already saved for a template, with its copy in the versions folder. */
+    protected function savedVersion(PdfModel $model, int $number, string $content): PdfModelVersion
+    {
+        $storage = $this->storage();
+        $file = $this->templateFile('saved-' . uniqid() . '.docx', $content);
+        $version = (new PdfModelVersion())
+            ->setModelId($model->getId())
+            ->setModelCode($model->getCode())
+            ->setNumber($number)
+            ->setStoredName($storage->store($file))
+            ->setHash($storage->hash($file))
+            ->setOriginalName('bl-v' . $number . '.docx')
+            ->setSize(strlen($content))
+            ->setCreatedAt(new \DateTimeImmutable('2026-01-0' . min($number, 9)));
+        unlink($file);
+
+        $em = $this->entityManager();
+        $em->persist($version);
+        $em->flush();
+
+        return $version;
     }
 }

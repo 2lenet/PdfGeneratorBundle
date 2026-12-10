@@ -8,6 +8,7 @@ use Lle\PdfGeneratorBundle\Entity\PdfModelVersion;
 use Lle\PdfGeneratorBundle\Generator\PdfGenerator;
 use Lle\PdfGeneratorBundle\Repository\PdfModelVersionRepository;
 use Lle\PdfGeneratorBundle\Security\PdfModelRoles;
+use Lle\PdfGeneratorBundle\Version\VersionHistory;
 use Lle\PdfGeneratorBundle\Version\VersionRestorer;
 use Lle\PdfGeneratorBundle\Version\VersionStorage;
 use Psr\Log\LoggerInterface;
@@ -31,6 +32,7 @@ class PdfModelVersionController extends AbstractController
         protected PdfGenerator $pdfGenerator,
         protected VersionStorage $storage,
         protected VersionRestorer $restorer,
+        protected VersionHistory $history,
         protected ?TranslatorInterface $translator = null,
         protected ?LoggerInterface $logger = null,
     ) {
@@ -50,7 +52,9 @@ class PdfModelVersionController extends AbstractController
 
         return $this->render('@LlePdfGenerator/version/history.html.twig', [
             'model' => $model,
-            'versions' => $model->getId() !== null ? $this->repository()->findByModel($model->getId()) : [],
+            'versions' => $this->history->versions($model),
+            // not always the last version: the designer and the import write the file without recording a version
+            'current' => $this->history->currentVersion($model),
             'restoreRole' => PdfModelRoles::RESTORE,
             'csrfTokenId' => self::CSRF_TOKEN_ID,
         ]);
@@ -76,8 +80,8 @@ class PdfModelVersionController extends AbstractController
         $this->denyAccessUnlessGranted(PdfModelRoles::RESTORE);
         $version = $this->getVersion($id);
         $model = $this->pdfGenerator->getRepository()->find($version->getModelId());
-        if (!$model instanceof PdfModelInterface) {
-            throw $this->createNotFoundException('Template ' . $version->getModelId() . ' not found');
+        if (!$model instanceof PdfModelInterface || !VersionRestorer::isVersionOf($version, $model)) {
+            throw $this->createNotFoundException('Template ' . $version->getModelCode() . ' of the version ' . $id . ' not found');
         }
 
         if (!$this->isCsrfTokenValid(self::CSRF_TOKEN_ID, (string)$request->request->get('_token'))) {
@@ -86,7 +90,8 @@ class PdfModelVersionController extends AbstractController
             try {
                 $this->restorer->restore($model, $version);
                 $this->addFlash('success', $this->trans('flash.pdfmodel_version_restored', ['%number%' => (int)$version->getNumber()]));
-            } catch (\RuntimeException $e) {
+            } catch (\Throwable $e) {
+                // missing copy, file system or database error: the template is left unchanged (VersionRestorer)
                 $this->logger?->error('PDF template version restoration failed: ' . $e->getMessage(), ['exception' => $e]);
                 $this->addFlash('danger', $this->trans('flash.pdfmodel_version_failed'));
             }

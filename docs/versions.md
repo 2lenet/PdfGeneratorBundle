@@ -7,32 +7,42 @@ restored as the current file of the template.
 
 A version is recorded at each **upload** of the `file` field of a template (VichUploader `vich_uploader.post_upload`
 event), whatever the screen or the code that uploads it, and at each restoration. The changes of the other fields,
-the files saved by the [designer](crudit-designer.md) and the [import of an archive](transfer.md) are not recorded.
+the files saved by the [designer](crudit-designer.md) and the [import of an archive](transfer.md) are not recorded at
+once: such a file is recorded when a version is restored over it (see [Restoration](#restoration)).
 
 | Field of `PdfModelVersion` | |
 |---|---|
-| `modelId`, `modelCode` | Template (id, and its code at the upload) |
+| `modelId`, `modelCode` | Template: its id and its code (kept up to date when the code changes) |
 | `number` | Version number, from 1 for each template |
 | `originalName`, `size` | Name of the file on the computer of the author, size in bytes |
 | `createdAt`, `createdBy` | Date, and identifier of the logged-in user (`getUserIdentifier()`); empty in a command |
 | `restoredFrom` | Number of the restored version, for a restoration |
 | `storedName` | Name of the copy in the versions folder |
+| `hash` | SHA-256 of the content: tells which version is the current file of the template |
 
 The versions are stored in the `lle_pdf_model_version` table, without a foreign key to the templates table: the
-[import of an archive](transfer.md) empties and refills that table (ids kept), which a foreign key would block. The
-history of a deleted template is kept.
+[import of an archive](transfer.md) empties and refills that table with the ids of the source platform, which a
+foreign key would block. The versions of a template are those of its id **and** its code: after an import, a template
+that has the id of another template of this platform does not show its history. When the code of a template changes,
+its versions follow it. The history of a deleted template is kept.
+
+A unique index on (`model_id`, `model_code`, `number`) prevents two versions with the same number: when two uploads
+of the same template save their version at the same time, the second one takes the next number.
 
 The files are copied in the hidden folder `.versions/` of the templates folder (`lle_pdf_generator.path`). The export
 of the templates skips hidden elements and the import does not touch them: the history stays on its platform. Back up
 this folder with the templates folder.
 
-A version is saved by a second flush, after the one of the template: if this second flush fails, the file is uploaded
-without its version.
+A version is saved after the flush of the template (`postFlush`), by a direct insertion (DBAL), not by a second flush.
+If this insertion fails, the error is logged and the file is uploaded without its version: Vich has already deleted
+the previous file, so cancelling the upload would leave the template pointing to a deleted file. Such a file is
+recorded when a version is restored over it.
 
 ## Show page
 
 The [admin screen](admin-screen.md) of the bundle has a "File history" tab: versions, the latest first, with "Download"
-and "Restore" actions.
+and "Restore" actions. The badge marks the version whose content is the current file of the template (the latest one
+with this content); no version has it when the current file was saved by the designer or brought by an import.
 
 With your own screen, add the tab to its `getTabs()` (translation key `tab.pdfmodel_versions`, in the domain of your
 screen):
@@ -59,11 +69,21 @@ Without Crudit, render the history in a template:
 | `lle_pdf_generator_version_download` (GET `/pdfmodel/version/{id}`) | `ROLE_PDFMODEL_SHOW` | File of the version, under its original name |
 | `lle_pdf_generator_version_restore` (POST `/pdfmodel/version/{id}/restore`) | `ROLE_PDFMODEL_ACTION_RESTORE` | Restores the version (CSRF token `_token`, id `PdfModelVersionController::CSRF_TOKEN_ID`), then redirects to the referer with a message |
 
-`ROLE_PDFMODEL_ACTION_RESTORE` (`PdfModelRoles::RESTORE`) is not the role of a Crudit action: declare it in the
-credential warmup of the project (or the role hierarchy without CredentialBundle).
+With [CredentialBundle](https://github.com/2lenet/CredentialBundle), `bin/console lle:credential:warmup` registers
+`ROLE_PDFMODEL_ACTION_RESTORE` (`PdfModelRoles::RESTORE`) in the `PDFMODEL` section (`PdfModelCredentialWarmup`).
 
-A restoration copies the version as a new file of the templates folder, deletes the previous current file (it has its
-own copy in `.versions/`) and records a new version (`restoredFrom`).
+## Restoration
+
+A restoration:
+
+1. records the current file of the template first, if no version has its content (file saved by the designer, brought
+   by an import, or uploaded before the history): date of the file, author unknown;
+2. copies the version as a new file of the templates folder;
+3. saves the template and a new version (`restoredFrom`) in one transaction;
+4. deletes the previous current file, which now always has a copy in `.versions/`.
+
+If saving fails (database error), the template keeps its file, the copy of step 2 is removed and an error message is
+shown.
 
 ## Existing templates
 
@@ -76,3 +96,9 @@ bin/console lle:pdf-generator:init-versions
 
 Only the templates with a single file of the templates folder and no version are concerned: the command can be run
 again.
+
+## Cleaning
+
+Nothing is purged: the copies of `.versions/` accumulate, those of the deleted templates included, and a restored
+version shares the copy of the version it restores. To free space, delete the rows of `lle_pdf_model_version` you no
+longer need, then the files of `.versions/` that no row references (`stored_name`).

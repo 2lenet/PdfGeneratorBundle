@@ -16,6 +16,7 @@ class VersionInitializer
 {
     public function __construct(
         protected PdfGenerator $pdfGenerator,
+        protected VersionStorage $storage,
         protected VersionRecorder $recorder,
         protected EntityManagerInterface $em,
     ) {
@@ -26,25 +27,23 @@ class VersionInitializer
     {
         /** @var PdfModelVersionRepository $versions */
         $versions = $this->em->getRepository(PdfModelVersion::class);
-        $dir = rtrim($this->pdfGenerator->getPath(), '/');
 
         $count = 0;
         foreach ($this->pdfGenerator->getRepository()->findAll() as $model) {
-            if (!$model instanceof PdfModelInterface || $model->getId() === null || $versions->hasVersions($model->getId())) {
+            if (!$model instanceof PdfModelInterface || $model->getId() === null || $versions->hasVersions($model)) {
                 continue;
             }
-            // a single file of the templates folder (not a tcpdf class, nor several resources)
-            $path = (string)$model->getPath();
-            if (str_contains($path, ',') || !PdfGenerator::isRelativePath($path) || !is_file($dir . '/' . $path)) {
+            $file = $this->storage->currentFile($model);
+            if ($file === null) {
                 continue;
             }
 
             $updatedAt = $model->getUpdatedAt();
-            $this->recorder->record(
+            $this->recorder->recordExisting(
                 $model,
-                $dir . '/' . $path,
-                basename($path),
-                $updatedAt ? \DateTimeImmutable::createFromMutable($updatedAt) : null,
+                $file,
+                basename($file),
+                $updatedAt ? \DateTimeImmutable::createFromMutable($updatedAt) : new \DateTimeImmutable(),
             );
             $count++;
         }

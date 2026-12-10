@@ -1,4 +1,5 @@
-{# History of the files of a template (PdfModelVersionController::history) #}
+{# History of the files of a template (PdfModelVersionController::history).
+   current: the version that is the current file of the template, null if this file is not recorded (designer, import) #}
 {% set domain = 'PdfGeneratorBundle' %}
 {% if versions is empty %}
     <p class="text-muted">{{ 'version.none'|trans({}, domain) }}</p>
@@ -17,11 +18,11 @@
             </thead>
             <tbody>
                 {% for version in versions %}
-                    {% set current = loop.first %}{# the last upload or restoration #}
+                    {% set isCurrent = current is not null and version.id == current.id %}
                     <tr>
                         <td>
                             v{{ version.number }}
-                            {% if current %}
+                            {% if isCurrent %}
                                 <span class="badge bg-success ms-1">{{ 'version.current'|trans({}, domain) }}</span>
                             {% endif %}
                         </td>
@@ -31,7 +32,7 @@
                                 <div class="small text-muted">{{ 'version.restored_from'|trans({'%number%': version.restoredFrom}, domain) }}</div>
                             {% endif %}
                         </td>
-                        <td class="text-end text-nowrap">{{ 'version.size_kb'|trans({'%size%': (version.size / 1024)|number_format(1, ',', ' ')}, domain) }}</td>
+                        <td class="text-end text-nowrap">{{ 'version.size_kb'|trans({'%size%': (version.size / 1024)|number_format(1)}, domain) }}</td>
                         <td class="text-nowrap">{{ version.createdAt|date('d/m/Y H:i') }}</td>
                         <td>{{ version.createdBy ?? 'version.unknown_author'|trans({}, domain) }}</td>
                         <td class="text-end text-nowrap">
@@ -39,7 +40,7 @@
                                title="{{ 'action.pdfmodel_version_download'|trans({}, domain) }}">
                                 <i class="fas fa-file-download"></i>
                             </a>
-                            {% if not current and is_granted(restoreRole) %}
+                            {% if not isCurrent and is_granted(restoreRole) %}
                                 <form class="d-inline" method="POST" action="{{ path('lle_pdf_generator_version_restore', {id: version.id}) }}">
                                     <input type="hidden" name="_token" value="{{ csrf_token(csrfTokenId) }}">
                                     <button type="submit" class="btn btn-warning btn-sm" title="{{ 'action.pdfmodel_version_restore'|trans({}, domain) }}">

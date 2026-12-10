@@ -3,11 +3,14 @@
 namespace Lle\PdfGeneratorBundle\Security;
 
 /**
- * Roles of the features added to the PDF templates. They are also the roles of the actions of the bundle admin screen:
- * lle:credential:warmup registers them, so they are granted in the rights management.
+ * Roles of the features added to the PDF templates. lle:credential:warmup registers them, so they are granted in the
+ * rights management: as roles of the actions of the bundle admin screen, and RESTORE by PdfModelCredentialWarmup.
  */
 final class PdfModelRoles
 {
+    /** Section of the roles in the rights management: name of the admin screen (PdfModelCrudConfig::NAME). */
+    public const SECTION = 'PDFMODEL';
+
     /** Download a template and show its PDF (Crudit role of the show page). */
     public const SHOW = 'ROLE_PDFMODEL_SHOW';
 

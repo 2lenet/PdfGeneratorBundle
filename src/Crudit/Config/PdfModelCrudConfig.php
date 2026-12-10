@@ -24,7 +24,7 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
  */
 class PdfModelCrudConfig extends AbstractCrudConfig
 {
-    public const NAME = 'PDFMODEL';
+    public const NAME = PdfModelRoles::SECTION;
 
     public const TRANSLATION_DOMAIN = 'PdfGeneratorBundle';
 
