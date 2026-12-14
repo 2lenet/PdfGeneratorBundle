@@ -34,6 +34,11 @@ $pdfGenerator->generateResponse('HELLO', [['logo' => 'logo.png']]);   // data/pd
 $pdfGenerator->generateResponse('HELLO', [['logo' => '/var/www/logo.png']]); // absolute path
 ```
 
+The path must name an image file (png, jpg, jpeg, gif, bmp, tif, tiff, webp) in the templates folder, in the project, or in
+a folder of `lle_pdf_generator.image_dirs` (see [Configuration](configuration.md)); a URL, a stream wrapper (`file://`,
+`phar://`…) or a file outside these folders is refused (the variable is not replaced). The path is resolved first
+(`..` and symbolic links), so a link to another folder does not widen the access.
+
 ## Lists
 
 A table row is repeated for each item of a `Lle\PdfGeneratorBundle\Lib\PdfIterable`. Create a table with one row,

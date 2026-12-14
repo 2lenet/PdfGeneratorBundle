@@ -21,10 +21,19 @@ class CruditScreensTest extends TestCase
      * @param array<string, class-string> $bundles
      * @param array<string, mixed> $config
      */
+    /** Images given by path: the project, and the folders of the configuration (relative to the project). */
+    public function testImageRoots(): void
+    {
+        $container = $this->container([], ['image_dirs' => ['data/uploads', '/mnt/shared']]);
+
+        $this->assertSame(['/project', '/project/data/uploads', '/mnt/shared'], $container->getParameter('lle.pdf.image_roots'));
+    }
+
     private function container(array $bundles, array $config = []): ContainerBuilder
     {
         $container = new ContainerBuilder();
         $container->setParameter('kernel.bundles', $bundles);
+        $container->setParameter('kernel.project_dir', '/project');
         (new LlePdfGeneratorExtension())->load([$config], $container);
 
         return $container;

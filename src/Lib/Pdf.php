@@ -134,7 +134,10 @@ abstract class Pdf extends Fpdi
         $resize = 0;
         $dpi = 300;
 
-        if ($file && @fopen($file, 'r')) {
+        // a local image file only: no URL nor stream wrapper, and the resolved path is the one given to Imagick
+        $real = $file !== '' && !str_contains($file, "\0") && !preg_match('#^[a-z][a-z0-9+.\-]*:#i', $file) ? realpath($file) : false;
+        if ($real !== false && is_file($real) && is_readable($real)) {
+            $file = $real;
             $size = @getimagesize($file);
 
             if ($size) {

@@ -1,48 +1,8 @@
 # Upgrade guide
 
-## Security fixes (security audit)
+## To 5.1 (history of the template files, security fixes)
 
-- **Generated PDFs are deleted from the temporary folder.** `PdfGenerator::generatePath()` and
-  `PdfToPdfArchiveConverter::convertToZugferdPdf()` return a file that **the caller deletes** once used.
-- **Import and export of the templates follow the rules of the upload** ([Copy the templates](transfer.md)): the
-  files of the templates must be `.docx` or `.json`, those of `assets/` and `fonts/` must be images and fonts accepted
-  by the library (extension, content, 10 MB). The export leaves out the other files. An archive made by an older
-  version that holds other files is refused: remove them from the archive.
-
-## To 5.1 (history of the template files)
-
-### Database
-
-New table `lle_pdf_model_version` (`Lle\PdfGeneratorBundle\Entity\PdfModelVersion`), with a unique index on
-(`model_id`, `model_code`, `number`): generate the migration with `bin/console make:migration`.
-
-### Disk space
-
-The copies of the files (`.versions/` in the templates folder) are never purged: see
-[Cleaning](versions.md#cleaning).
-
-### Existing templates
-
-Create the first version of the templates uploaded before the history:
-
-```bash
-bin/console lle:pdf-generator:init-versions
-```
-
-### Roles
-
-New role `ROLE_PDFMODEL_ACTION_RESTORE` (`PdfModelRoles::RESTORE`), to restore a previous file:
-`bin/console lle:credential:warmup` registers it (CredentialBundle), then give it to the groups.
-
-### Your own screen
-
-With `screens.enabled: false`, add the "File history" tab to your screen: see
-[History of the template files](versions.md#show-page).
-
-### Dependencies
-
-`doctrine/doctrine-bundle` and `symfony/security-core` are now required (listener of the uploads, author of a
-version).
+See [UPGRADE-5.1.md](../UPGRADE-5.1.md).
 
 ## To 5.0 (Crudit Report, admin screen)
 

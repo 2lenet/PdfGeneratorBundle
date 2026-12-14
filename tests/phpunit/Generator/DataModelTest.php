@@ -4,6 +4,7 @@ namespace Lle\PdfGeneratorBundle\Tests\Generator;
 
 use Lle\PdfGeneratorBundle\DataModel\DataExtractor;
 use Lle\PdfGeneratorBundle\DataModel\DataModelBuilder;
+use Lle\PdfGeneratorBundle\Lib\ImagePathResolver;
 use Lle\PdfGeneratorBundle\Tests\Generator\Fixtures\InvoiceData;
 use Lle\PdfGeneratorBundle\Tests\Generator\Fixtures\Untyped;
 use Lle\PdfGeneratorBundle\Tests\Generator\Fixtures\UntypedList;
@@ -58,6 +59,20 @@ class DataModelTest extends TestCase
         }
     }
 
+    /** A path outside the allowed folders, a wrapper or a file that is not an image gives null, a URL or a data URI is kept. */
+    public function testExtractImagePaths(): void
+    {
+        $parameters = [['name' => 'img', 'type' => 'image']];
+        $extract = fn (string $value): mixed => ((array)(new DataExtractor())->extract($parameters, ['img' => $value]))['img'];
+
+        $this->assertNull($extract('/etc/passwd'));
+        $this->assertNull($extract('/etc/hostname'));
+        $this->assertNull($extract('file:///etc/passwd'));
+        $this->assertNull($extract('phar:///tmp/x.phar/a.png'));
+        $this->assertSame('https://example.com/a.png', $extract('https://example.com/a.png'));
+        $this->assertSame('data:image/png;base64,AAAA', $extract('data:image/png;base64,AAAA'));
+    }
+
     public function testExtractConvertsValues(): void
     {
         $png = tempnam(sys_get_temp_dir(), 'png');
@@ -74,7 +89,7 @@ class DataModelTest extends TestCase
             'img' => $png, 'empty' => null, 'address' => (object)['city' => 'Lyon'],
         ];
 
-        $out = json_decode((string)json_encode((new DataExtractor())->extract($parameters, $data)), true);
+        $out = json_decode((string)json_encode((new DataExtractor(new ImagePathResolver([sys_get_temp_dir()])))->extract($parameters, $data)), true);
         unlink($png);
 
         $this->assertSame(12.5, $out['n']);

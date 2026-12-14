@@ -11,6 +11,8 @@ lle_pdf_generator:
     class: 'Lle\PdfGeneratorBundle\Entity\PdfModel'
     # word_to_pdf: conversion service
     unoserver: 'http://unoserver/convert'
+    # folders, besides the project, from which an image given by its path can be read (relative to the project)
+    image_dirs: []
 
     # admin screen, added when Crudit Bundle is installed
     screens:
@@ -32,6 +34,7 @@ lle_pdf_generator:
 | `default_generator` | Type of a template whose type is empty |
 | `class` | Template entity: see [Templates in database](models.md#your-own-entity) |
 | `unoserver` | URL of the unoserver conversion service (`word_to_pdf`) |
+| `image_dirs` | Folders, besides the project, from which an image given by its path can be read (images of the data of `word_to_pdf` and `crudit_report` documents). Relative to the project, or absolute |
 | `screens.enabled` | `false` to keep your own templates admin screen (see [Admin screen](admin-screen.md#keep-your-own-screen)) |
 | `crudit.enabled` | `true` to offer the `crudit_report` type, once the project has installed `crudit`, Typst and the designer (see [Installation](installation.md#crudit_report-crudit-and-typst)). Disabled: no `crudit_report` type, no designer routes, no designer action nor data source field in the admin screen |
 | `crudit.bin`, `crudit.typst` | Paths of the `crudit` and `typst` binaries |

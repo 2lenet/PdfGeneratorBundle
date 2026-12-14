@@ -2,6 +2,7 @@
 
 namespace Lle\PdfGeneratorBundle\Generator;
 
+use Lle\PdfGeneratorBundle\Lib\ImagePathResolver;
 use Lle\PdfGeneratorBundle\Lib\PdfIterable;
 use Lle\PdfGeneratorBundle\Exception\ModelNotFoundException;
 use PhpOffice\PhpWord\Element\AbstractElement;
@@ -18,6 +19,7 @@ class WordToPdfGenerator extends AbstractPdfGenerator
         private PropertyAccessorInterface $propertyAccess,
         private HttpClientInterface $httpClient,
         private ParameterBagInterface $parameterBag,
+        private ImagePathResolver $images,
     ) {
     }
 
@@ -135,11 +137,12 @@ class WordToPdfGenerator extends AbstractPdfGenerator
     {
         $value = (string)$this->propertyAccess->getValue($root, $var);
 
-        if (substr($value, 0, 1) === '/') {
-            $img = ['path' => $value];
-        } else {
-            $img = ['path' => $this->pdfPath . $value];
+        // relative: in the templates folder; absolute: in the project or lle_pdf_generator.image_dirs
+        $path = $this->images->resolve($value, [...ImagePathResolver::EXTENSIONS, 'bmp', 'tif', 'tiff'], $this->pdfPath);
+        if ($path === null) {
+            throw new \InvalidArgumentException('Image refused: not an image file of the templates folder, the project or lle_pdf_generator.image_dirs');
         }
+        $img = ['path' => $path];
 
         if (isset($match[2])) {
             $img['width'] = $match[3];

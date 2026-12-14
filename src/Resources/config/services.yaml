@@ -19,6 +19,11 @@ services:
         tags: ['lle.pdf.generator']
 
     # data sources of the crudit_report templates (CruditDataModelInterface, registered by autoconfigure)
+    # images given by path (data of the documents): files of the project and of lle_pdf_generator.image_dirs only
+    Lle\PdfGeneratorBundle\Lib\ImagePathResolver:
+        arguments:
+            $roots: '%lle.pdf.image_roots%'
+
     Lle\PdfGeneratorBundle\DataModel\DataExtractor: ~
 
     Lle\PdfGeneratorBundle\DataModel\DataModelRegistry:
