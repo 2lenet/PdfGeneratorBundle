@@ -13,9 +13,14 @@ use setasign\Fpdi\Tcpdf\Fpdi;
 use Symfony\Component\DependencyInjection\ParameterBag\ParameterBagInterface;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpKernel\KernelInterface;
+use Symfony\Contracts\Service\ResetInterface;
 
-class PdfGenerator
-{
+/**
+ * Options and criteria are set by the application for the requests that follow (addOption(), setCriteria()): between two
+ * requests of a long-running process (FrankenPHP worker, RoadRunner), reset() removes them, so that a criterion set
+ * for a user is not applied to the next one.
+ */
+class PdfGenerator implements ResetInterface
     public const OPTION_EMPTY_NOTFOUND_VALUE = 'oenv';
 
     private array $generators = [];
@@ -34,6 +39,12 @@ class PdfGenerator
         foreach ($pdfGenerators as $pdfGenerator) {
             $this->generators[$pdfGenerator->getName()] = $pdfGenerator;
         }
+    }
+
+    public function reset(): void
+    {
+        $this->options = [];
+        $this->criteria = [];
     }
 
     public function addOption(string $key, mixed $val): void

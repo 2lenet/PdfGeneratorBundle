@@ -56,10 +56,14 @@ class WordToPdfGenerator extends AbstractPdfGenerator
                     $this->setVar($templateProcessor, $variable, $params, ($var) ? $root . '.' . $var : $root, $img);
                 }
             } catch (\Exception $e) {
-                if (isset($options[PdfGenerator::OPTION_EMPTY_NOTFOUND_VALUE]) && $options[PdfGenerator::OPTION_EMPTY_NOTFOUND_VALUE]) {
-                    $templateProcessor->setValue($variable, $params[$variable] ?? '');
+                // the variable cannot be read: its name stays, or nothing (option), unless the data has this key
+                $default = !empty($options[PdfGenerator::OPTION_EMPTY_NOTFOUND_VALUE]) ? '' : $variable;
+                $value = $params[$variable] ?? null;
+                if ($this->isText($value) && $value !== null) {
+                    $this->setText($templateProcessor, $variable, $value);
                 } else {
-                    $templateProcessor->setValue($variable, $params[$variable] ?? $variable);
+                    // the name of the variable comes from the document: already in the form of the XML
+                    $templateProcessor->setValue($variable, $default);
                 }
             }
         }
@@ -209,18 +213,38 @@ class WordToPdfGenerator extends AbstractPdfGenerator
             if ($value instanceof AbstractElement) {
                 $templateProcessor->setComplexBlock($variable, $value);
             } else {
-                if (Settings::isOutputEscapingEnabled()) {
-                    //Disabled to allow raw XML tags without double escpaing
-                    Settings::setOutputEscapingEnabled(false);
-                    $value1 = str_replace("\n", '</w:t><w:br/><w:t>', htmlspecialchars($value));
-                    $templateProcessor->setValue($variable, $value1);
-                    //Re-enable escaping so other values remain properly escaped
-                    Settings::setOutputEscapingEnabled(true);
-                } else {
-                    $value1 = str_replace("\n", '</w:t><w:br/><w:t>', htmlspecialchars($value));
-                    $templateProcessor->setValue($variable, $value1);
-                }
+                $this->setText($templateProcessor, $variable, $value);
             }
+        }
+    }
+
+    /** Whether a value can be written in the document as a text. */
+    private function isText(mixed $value): bool
+    {
+        return $value === null || is_scalar($value) || $value instanceof \Stringable;
+    }
+
+    /**
+     * Writes a text in the document: the characters of XML are escaped, a line break becomes a Word line break. The
+     * escaping of PhpWord is off for the call, as the tags of the line break must not be escaped: its state is put back
+     * even if the call fails (the setting is shared by the whole process).
+     *
+     * @throws \InvalidArgumentException the value is not a text (array, object)
+     */
+    private function setText(TemplateProcessor $templateProcessor, string $variable, mixed $value): void
+    {
+        if (!$this->isText($value)) {
+            throw new \InvalidArgumentException('Variable ' . $variable . ': ' . get_debug_type($value) . ' cannot be written as a text');
+        }
+
+        $text = str_replace("\n", '</w:t><w:br/><w:t>', htmlspecialchars((string)$value));
+
+        $escaping = Settings::isOutputEscapingEnabled();
+        Settings::setOutputEscapingEnabled(false);
+        try {
+            $templateProcessor->setValue($variable, $text);
+        } finally {
+            Settings::setOutputEscapingEnabled($escaping);
         }
     }
 

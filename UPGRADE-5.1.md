@@ -58,6 +58,13 @@ Changes of behavior from the security audit:
   start with `%PDF-`.
 - Isolate the unoserver service (no shared volume, no internal network): see [Installation](docs/installation.md).
 
+- **`PdfGenerator` is reset between two requests** of a long-running process (FrankenPHP worker, RoadRunner…): the
+  options (`addOption()`) and criteria (`setCriteria()`) set during a request no longer apply to the next one. Set them
+  at each request (or before each generation), not once at boot. Nothing changes with PHP-FPM.
+- **A value of a Word variable that is not a text** (array, object other than `\DateTime`) no longer stops the
+  generation with a `TypeError`: the variable keeps its name like an unknown variable. A value found by the fallback
+  of an unknown variable is escaped like the others.
+
 ### Configuration
 
 New option `lle_pdf_generator.image_dirs` (default: none): see [Configuration](docs/configuration.md).

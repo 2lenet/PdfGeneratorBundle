@@ -10,6 +10,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\DependencyInjection\ParameterBag\ParameterBagInterface;
 use Symfony\Component\HttpKernel\KernelInterface;
+use Symfony\Contracts\Service\ResetInterface;
 
 class PdfGeneratorTest extends TestCase
 {
@@ -81,5 +82,26 @@ class PdfGeneratorTest extends TestCase
 
         $this->expectExceptionMessage('PDF GENERATOR ERROR: BL: ' . $message);
         $generator->generateByModel($model, []);
+    }
+
+    /** Between two requests of a long-running process, the options and criteria of the last request are removed. */
+    public function testResetRemovesOptionsAndCriteria(): void
+    {
+        $generator = new PdfGenerator(
+            $this->createMock(EntityManagerInterface::class),
+            $this->createMock(KernelInterface::class),
+            $this->createMock(ParameterBagInterface::class),
+            [],
+        );
+        $this->assertInstanceOf(ResetInterface::class, $generator);
+
+        $generator->setCriteria(['client' => 12]);
+        $generator->addOption(PdfGenerator::OPTION_EMPTY_NOTFOUND_VALUE, true);
+        $this->assertSame(['code' => 'BL', 'client' => 12], $generator->getCriteria('BL'));
+
+        $generator->reset();
+
+        $this->assertSame(['code' => 'BL'], $generator->getCriteria('BL'));
+        $this->assertSame([], (new \ReflectionProperty($generator, 'options'))->getValue($generator));
     }
 }
