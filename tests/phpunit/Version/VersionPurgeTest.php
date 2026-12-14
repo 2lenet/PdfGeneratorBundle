@@ -87,4 +87,29 @@ class VersionPurgeTest extends VersionTestCase
         $this->assertCount(1, $this->savedVersions());
         $this->assertCount(1, $this->copies());
     }
+
+    /** The purge runs in a postFlush listener: it must not flush again, which would call the postFlush listeners again. */
+    public function testThePurgeDoesNotFlushAgain(): void
+    {
+        $this->listen();
+        $model = $this->savedModel('BL');
+        $this->savedVersion($model, 1, 'one');
+
+        $probe = new class {
+            public int $flushes = 0;
+
+            public function postFlush(): void
+            {
+                $this->flushes++;
+            }
+        };
+        $em = $this->entityManager();
+        $em->getEventManager()->addEventListener([Events::postFlush], $probe);
+
+        $em->remove($model);
+        $em->flush();
+
+        $this->assertSame(1, $probe->flushes);
+        $this->assertCount(0, $this->savedVersions());
+    }
 }

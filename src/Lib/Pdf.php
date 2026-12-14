@@ -116,6 +116,11 @@ abstract class Pdf extends Fpdi
         return ['R' => $red, 'G' => $green, 'B' => $blue];
     }
 
+    /**
+     * The file is read as it is given (and by Imagick with the "crop" option): URLs are refused, but not the folders nor
+     * the extensions. The path must come from the code of the PDF, never from user data (for the images of the data of
+     * a document, see ImagePathResolver).
+     */
     protected function drawImage(
         string $file,
         float $x = 0,

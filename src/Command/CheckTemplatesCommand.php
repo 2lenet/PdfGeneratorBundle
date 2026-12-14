@@ -1,0 +1,73 @@
+<?php
+
+namespace Lle\PdfGeneratorBundle\Command;
+
+use Lle\PdfGeneratorBundle\Entity\PdfModelInterface;
+use Lle\PdfGeneratorBundle\Generator\PdfGenerator;
+use Lle\PdfGeneratorBundle\Library\ModelFileChecker;
+use Symfony\Component\Console\Attribute\AsCommand;
+use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Input\InputInterface;
+use Symfony\Component\Console\Output\OutputInterface;
+use Symfony\Component\Console\Style\SymfonyStyle;
+
+/**
+ * Checks the files of the existing templates with the rules of the upload (ModelFileChecker): extension, content, no
+ * external reference. A template that fails would be refused at its next generation: run it before an update, and
+ * after having removed the links (linked images, INCLUDEPICTURE fields…) from the documents.
+ */
+#[AsCommand(name: 'lle:pdf-generator:check-templates', description: 'Check the files of the existing templates (external references, content)')]
+final class CheckTemplatesCommand extends Command
+{
+    public function __construct(
+        protected PdfGenerator $pdfGenerator,
+        protected ModelFileChecker $checker,
+    ) {
+        parent::__construct();
+    }
+
+    protected function execute(InputInterface $input, OutputInterface $output): int
+    {
+        $io = new SymfonyStyle($input, $output);
+        $folder = $this->pdfGenerator->getPath();
+
+        $checked = 0;
+        $problems = [];
+        /** @var PdfModelInterface $model */
+        foreach ($this->pdfGenerator->getRepository()->findAll() as $model) {
+            foreach (PdfGenerator::paths((string)$model->getPath()) as $resource) {
+                if (!PdfGenerator::isRelativePath($resource)) {
+                    $problems[] = [$model->getCode(), $resource, 'path outside the templates folder'];
+
+                    continue;
+                }
+                // only the files: the resource of a tcpdf template is a class name; ".docx" can be left out
+                $file = $folder . $resource;
+                if (!is_file($file) && is_file($file . '.docx')) {
+                    $file .= '.docx';
+                }
+                if (!is_file($file)) {
+                    continue;
+                }
+
+                $checked++;
+                try {
+                    $this->checker->check($file, basename($file));
+                } catch (\InvalidArgumentException $e) {
+                    $problems[] = [$model->getCode(), $resource, $e->getMessage()];
+                }
+            }
+        }
+
+        if ($problems === []) {
+            $io->success($checked . ' file(s) checked, no problem.');
+
+            return Command::SUCCESS;
+        }
+
+        $io->table(['Template', 'File', 'Problem'], $problems);
+        $io->error(count($problems) . ' problem(s) in ' . $checked . ' file(s) checked.');
+
+        return Command::FAILURE;
+    }
+}

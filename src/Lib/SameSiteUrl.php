@@ -21,13 +21,16 @@ final class SameSiteUrl
         }
 
         $parts = parse_url($url);
+        if (!is_array($parts)) {
+            return null;
+        }
         $scheme = strtolower($parts['scheme'] ?? '');
-        if (!is_array($parts) || !in_array($scheme, ['http', 'https'], true) || isset($parts['user']) || isset($parts['pass'])) {
+        if (!in_array($scheme, ['http', 'https'], true) || isset($parts['user']) || isset($parts['pass'])) {
             return null;
         }
         $port = $parts['port'] ?? ($scheme === 'https' ? 443 : 80);
 
-        return strtolower($parts['host'] ?? '') === strtolower($request->getHost()) && $port === $request->getPort() ? $url : null;
+        return strtolower($parts['host'] ?? '') === strtolower($request->getHost()) && $port === (int)$request->getPort() ? $url : null;
     }
 
     /** Previous page (Referer) if it is on this site, otherwise the home page. */

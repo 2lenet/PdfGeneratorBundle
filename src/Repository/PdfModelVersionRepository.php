@@ -77,6 +77,22 @@ class PdfModelVersionRepository extends EntityRepository
             ->execute();
     }
 
+    /**
+     * The template is deleted: its versions go with it. One DELETE query, no flush of the entity manager (called by a
+     * postFlush listener: see VersionPurger).
+     */
+    public function deleteModel(int $modelId, string $modelCode): int
+    {
+        return (int)$this->createQueryBuilder('version')
+            ->delete()
+            ->where('version.modelId = :modelId')
+            ->andWhere('version.modelCode = :modelCode')
+            ->setParameter('modelId', $modelId)
+            ->setParameter('modelCode', $modelCode)
+            ->getQuery()
+            ->execute();
+    }
+
     private function ofModel(PdfModelInterface $model): QueryBuilder
     {
         // a template not saved yet (no id) has no version

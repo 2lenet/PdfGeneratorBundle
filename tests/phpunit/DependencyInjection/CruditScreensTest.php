@@ -26,7 +26,7 @@ class CruditScreensTest extends TestCase
     {
         $container = $this->container([], ['image_dirs' => ['data/uploads', '/mnt/shared']]);
 
-        $this->assertSame(['/project', '/project/data/uploads', '/mnt/shared'], $container->getParameter('lle.pdf.image_roots'));
+        $this->assertSame(['/project', '/project/data/pdfmodel', '/project/data/uploads', '/mnt/shared'], $container->getParameter('lle.pdf.image_roots'));
     }
 
     private function container(array $bundles, array $config = []): ContainerBuilder

@@ -29,11 +29,10 @@ class VersionPurger
         $repository = $em->getRepository(PdfModelVersion::class);
         $versions = $repository->findBy(['modelId' => $modelId, 'modelCode' => $modelCode]);
 
-        foreach ($versions as $version) {
-            $em->remove($version);
-        }
+        // no flush: purge() runs in a postFlush listener, where the ORM does not support a new flush (it would call
+        // the postFlush listeners again, this one included). The rows are deleted by one query, like the recorder inserts.
         if ($versions !== []) {
-            $em->flush();
+            $repository->deleteModel($modelId, $modelCode);
         }
 
         foreach ($versions as $version) {

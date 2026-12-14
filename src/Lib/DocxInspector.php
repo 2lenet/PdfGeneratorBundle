@@ -22,6 +22,12 @@ final class DocxInspector
     /** Largest XML part read, in bytes. */
     public const MAX_PART_SIZE = 10 << 20;
 
+    /** Results kept, by content of the file. */
+    private const CACHE_SIZE = 64;
+
+    /** @var array<string, list<string>> */
+    private static array $inspected = [];
+
     /** Types of relationship allowed when the target is external. */
     private const ALLOWED_EXTERNAL = ['hyperlink', 'attachedTemplate'];
 
@@ -33,6 +39,28 @@ final class DocxInspector
      * @throws \InvalidArgumentException not a readable zip archive
      */
     public static function externalReferences(string $file): array
+    {
+        // a batch generates many documents from one template: a file is inspected once. The key is the content (a
+        // date and a size are not enough: a file replaced within the same second keeps both)
+        $hash = @md5_file($file);
+        $key = $hash === false ? null : $hash;
+        if ($key !== null && isset(self::$inspected[$key])) {
+            return self::$inspected[$key];
+        }
+
+        $found = self::inspect($file);
+        if ($key !== null) {
+            if (count(self::$inspected) >= self::CACHE_SIZE) {
+                array_shift(self::$inspected);
+            }
+            self::$inspected[$key] = $found;
+        }
+
+        return $found;
+    }
+
+    /** @return list<string> */
+    private static function inspect(string $file): array
     {
         $zip = new \ZipArchive();
         if ($zip->open($file, \ZipArchive::RDONLY) !== true) {
@@ -98,7 +126,10 @@ final class DocxInspector
         $found = [];
         foreach ($document?->getElementsByTagNameNS(self::RELATIONSHIPS, 'Relationship') ?? [] as $relation) {
             /** @var \DOMElement $relation */
-            if (strcasecmp($relation->getAttribute('TargetMode'), 'External') !== 0) {
+            // a target with a scheme (file:, http:…) is external even if the mode is not said
+            $external = strcasecmp($relation->getAttribute('TargetMode'), 'External') === 0
+                || preg_match('#^\s*[a-z][a-z0-9+.\-]*:#i', $relation->getAttribute('Target')) === 1;
+            if (!$external) {
                 continue;
             }
             $type = basename(str_replace('\\', '/', $relation->getAttribute('Type')));

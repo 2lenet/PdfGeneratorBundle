@@ -43,7 +43,11 @@ Changes of behavior from the security audit:
   `image` parameter of a `crudit_report` data source) are read only if they are image files of the templates folder, of
   the project or of a folder of the new option `lle_pdf_generator.image_dirs` (relative to the project, or absolute).
   An image outside (`/mnt/uploads/…`) is refused: add its folder to `image_dirs`. URLs and stream wrappers are not
-  read any more by `Pdf::drawImage()` (TCPDF) either.
+  read any more by `Pdf::drawImage()` (TCPDF) either. The path is resolved before the check (`realpath`): **with
+  symbolic links** (Deployer, Capistrano: `data/…` or `public/uploads` linked to `shared/`), the folder of the
+  templates is allowed as it is resolved, but the other shared folders are outside the project once resolved: list
+  them in `image_dirs` (`public/uploads` is enough, its link is followed). A refused image is logged (warning, "image
+  refused") and the document shows the name of the variable instead.
 - **Import and export of the templates follow the rules of the upload** ([Copy the templates](docs/transfer.md)): the
   files of the templates must be `.docx` or `.json`, those of `assets/` and `fonts/` must be images and fonts accepted
   by the library (extension, content, 10 MB). The export leaves out the other files. An archive made by an older
@@ -53,14 +57,20 @@ Changes of behavior from the security audit:
   accept `.docx` (a valid Word document, 20 MB at most) and `.json`, nothing else. A `.docx` with an external
   reference (linked image or object, `INCLUDETEXT`/`INCLUDEPICTURE`/`LINK` field…) is refused, and so is a
   conversion of such a template already on the disk: remove the links from the document (insert the images). See
-  [Word templates](docs/word-to-pdf.md#safety).
+  [Word templates](docs/word-to-pdf.md#safety). **Check the existing templates before the update**: images copied
+  from a browser into Word often leave a linked image or an `INCLUDEPICTURE` field, and such a template would be
+  refused at its next generation. `bin/console lle:pdf-generator:check-templates` lists them (exit code 1 if any).
+  The result of the inspection is kept for a file that does not change, so a batch inspects its template once.
 - **The answer of unoserver is checked**: it must come in 60 s without data and 300 s in all, be at most 200 MB and
   start with `%PDF-`.
 - Isolate the unoserver service (no shared volume, no internal network): see [Installation](docs/installation.md).
 
 - **`PdfGenerator` is reset between two requests** of a long-running process (FrankenPHP worker, RoadRunner…): the
   options (`addOption()`) and criteria (`setCriteria()`) set during a request no longer apply to the next one. Set them
-  at each request (or before each generation), not once at boot. Nothing changes with PHP-FPM.
+  at each request (or before each generation), not once at boot. Nothing changes with PHP-FPM. The reset is the one
+  of `kernel.reset`: it also happens between two messages of a **Messenger worker**, and the values are emptied, not
+  restored to their initial state, so an option or criterion set by `calls:` in the service configuration is lost
+  at the first reset: set it in a listener (request, message) instead.
 - **A value of a Word variable that is not a text** (array, object other than `\DateTime`) no longer stops the
   generation with a `TypeError`: the variable keeps its name like an unknown variable. A value found by the fallback
   of an unknown variable is escaped like the others.

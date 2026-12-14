@@ -23,6 +23,7 @@ services:
     Lle\PdfGeneratorBundle\Lib\ImagePathResolver:
         arguments:
             $roots: '%lle.pdf.image_roots%'
+            $logger: '@?logger'
 
     Lle\PdfGeneratorBundle\DataModel\DataExtractor: ~
 
@@ -56,6 +57,8 @@ services:
     Lle\PdfGeneratorBundle\EventListener\PdfModelVersionListener: ~
 
     Lle\PdfGeneratorBundle\Command\InitVersionsCommand: ~
+
+    Lle\PdfGeneratorBundle\Command\CheckTemplatesCommand: ~
 
     Lle\PdfGeneratorBundle\Routing\CruditRouteLoader:
         tags: ['routing.loader']

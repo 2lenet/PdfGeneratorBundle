@@ -113,4 +113,36 @@ class ImagePathResolverTest extends TestCase
         $this->assertNull($this->resolver()->resolve($this->dir . '/allowed/logo.svg'));
         $this->assertSame($this->dir . '/allowed/logo.svg', $this->resolver()->resolve($this->dir . '/allowed/logo.svg', ['svg']));
     }
+
+    /** Deployer, Capistrano: the shared folders are links to a folder outside the release. */
+    public function testFolderThatIsALinkToAnotherPlaceIsAllowedAsItIsResolved(): void
+    {
+        symlink($this->dir . '/outside', $this->dir . '/allowed/shared');
+        $resolver = new ImagePathResolver([$this->dir . '/allowed/shared']);
+
+        $this->assertSame($this->dir . '/outside/secret.png', $resolver->resolve($this->dir . '/allowed/shared/secret.png'));
+        // only this folder, not what is around it
+        $this->assertNull($resolver->resolve($this->dir . '/allowed/logo.png'));
+    }
+
+    public function testARefusalIsLogged(): void
+    {
+        $logger = new class () extends \Psr\Log\AbstractLogger {
+            /** @var list<string> */
+            public array $messages = [];
+
+            public function log($level, string|\Stringable $message, array $context = []): void
+            {
+                $this->messages[] = $level . ': ' . $message;
+            }
+        };
+        $resolver = new ImagePathResolver([$this->dir . '/allowed'], $logger);
+
+        $this->assertNotNull($resolver->resolve($this->dir . '/allowed/logo.png'));
+        $this->assertNull($resolver->resolve($this->dir . '/outside/secret.png'));
+
+        $this->assertCount(1, $logger->messages);
+        $this->assertStringContainsString('warning: PDF generator: image refused', $logger->messages[0]);
+        $this->assertStringContainsString('outside/secret.png', $logger->messages[0]);
+    }
 }

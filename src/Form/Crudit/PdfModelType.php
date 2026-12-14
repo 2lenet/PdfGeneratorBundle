@@ -70,7 +70,8 @@ class PdfModelType extends AbstractType
         // a file sent by the user follows the rules of ModelFileChecker (extension, size, content, no external
         // reference); an error here keeps the template from being saved
         $builder->get('file')->addEventListener(FormEvents::POST_SUBMIT, function (FormEvent $event): void {
-            $file = $event->getData();
+            // not $event->getData(): in POST_SUBMIT it is the view data of the field (array with the key "file")
+            $file = $event->getForm()->getData();
             if (!$file instanceof UploadedFile) {
                 return;
             }

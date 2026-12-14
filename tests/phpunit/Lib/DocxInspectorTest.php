@@ -122,4 +122,27 @@ class DocxInspectorTest extends TestCase
             unlink($file);
         }
     }
+
+    public function testTargetWithASchemeIsRefusedEvenWithoutTheExternalMode(): void
+    {
+        $found = $this->inspect('', ['word/_rels/document.xml.rels' => DocxFactory::relation('image', 'file:///etc/passwd', false)]);
+
+        $this->assertNotSame([], $found);
+        $this->assertStringContainsString('image', $found[0]);
+    }
+
+    public function testAFileReplacedByAnotherOfTheSameSizeIsInspectedAgain(): void
+    {
+        $file = (string)tempnam(sys_get_temp_dir(), 'docx');
+        try {
+            file_put_contents($file, DocxFactory::bytes());
+            $this->assertSame([], DocxInspector::externalReferences($file));
+
+            // same path, same second: the result of the first file must not be reused
+            file_put_contents($file, DocxFactory::bytes(self::field(' INCLUDETEXT "x" ')));
+            $this->assertNotSame([], DocxInspector::externalReferences($file));
+        } finally {
+            unlink($file);
+        }
+    }
 }

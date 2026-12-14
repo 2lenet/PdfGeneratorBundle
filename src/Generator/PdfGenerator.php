@@ -18,7 +18,9 @@ use Symfony\Contracts\Service\ResetInterface;
 /**
  * Options and criteria are set by the application for the requests that follow (addOption(), setCriteria()): between two
  * requests of a long-running process (FrankenPHP worker, RoadRunner), reset() removes them, so that a criterion set
- * for a user is not applied to the next one.
+ * for a user is not applied to the next one. This is also the case between two messages of a Messenger worker
+ * (kernel.reset). The values are emptied, not restored to the initial ones: set by "calls:" in the service
+ * configuration, they would be lost at the first reset.
  */
 class PdfGenerator implements ResetInterface
 {
