@@ -55,8 +55,10 @@ class PdfGenerator implements ResetInterface
 
     public function generateByModel(PdfModelInterface $model, iterable $parameters): PDFMerger
     {
-        if (count($parameters) === 0) {
-            $parameters[] = [];
+        // a generator or a collection is read once: kept as a list; no parameters: one document without data
+        $parameters = array_values(is_array($parameters) ? $parameters : iterator_to_array($parameters, false));
+        if ($parameters === []) {
+            $parameters = [[]];
         }
 
         $pdf = new PdfMerger();

@@ -62,7 +62,7 @@ class Signature
         return $this;
     }
 
-    public function getPassword(): string
+    public function getPassword(): ?string
     {
         return $this->password;
     }
@@ -74,7 +74,7 @@ class Signature
         return $this;
     }
 
-    public function getCertificate(): string
+    public function getCertificate(): ?string
     {
         return $this->certificate;
     }

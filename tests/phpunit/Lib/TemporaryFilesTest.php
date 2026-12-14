@@ -115,6 +115,60 @@ class TemporaryFilesTest extends TestCase
         $this->assertSame([], array_values(array_diff(self::tmp(), $before)));
     }
 
+    /** Parameters can be a generator or a collection (not only an array), and are read once. */
+    public function testParametersCanBeAGenerator(): void
+    {
+        /** @var \ArrayObject<int, mixed> $calls */
+        $calls = new \ArrayObject();
+        $generator = $this->generator(new class ($calls) extends FakeGenerator {
+            public function __construct(private \ArrayObject $calls)
+            {
+            }
+
+            public function generate(string $source, iterable $params, string $savePath, array $options = []): void
+            {
+                $this->calls[] = $params;
+                $pdf = new Fpdi();
+                $pdf->AddPage();
+                $pdf->Output($savePath, 'F');
+            }
+        });
+        $parameters = (static function () {
+            yield ['n' => 1];
+            yield ['n' => 2];
+        })();
+
+        $path = $generator->generatePath('BL', $parameters);
+        unlink($path);
+
+        $this->assertSame([['n' => 1], ['n' => 2]], $calls->getArrayCopy());
+    }
+
+    public function testNoParametersGivesOneDocumentWithoutData(): void
+    {
+        /** @var \ArrayObject<int, mixed> $calls */
+        $calls = new \ArrayObject();
+        $generator = $this->generator(new class ($calls) extends FakeGenerator {
+            public function __construct(private \ArrayObject $calls)
+            {
+            }
+
+            public function generate(string $source, iterable $params, string $savePath, array $options = []): void
+            {
+                $this->calls[] = $params;
+                $pdf = new Fpdi();
+                $pdf->AddPage();
+                $pdf->Output($savePath, 'F');
+            }
+        });
+
+        unlink($generator->generatePath('BL', (static function () {
+            yield from [];
+        })()));
+
+        $this->assertSame([[]], $calls->getArrayCopy());
+    }
+
     private function generator(PdfGeneratorInterface $fake): PdfGenerator
     {
         $model = (new PdfModel())->setCode('BL')->setType('fake')->setPath('bl.fake');

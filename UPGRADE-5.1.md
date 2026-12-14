@@ -87,6 +87,13 @@ Changes of behavior from the security audit:
 - **Return to the previous page** (import, restoration, designer) is checked on the scheme, host **and port**, without
   user info, by one shared class (`SameSiteUrl`): a `Referer` on another port is ignored.
 
+- **Quality fixes**: the parameters of `PdfGenerator::generate*()` and `PdfIterable` accept any iterable (generator,
+  collection), read once; a `null` line no longer ends a table early. `PdfArchive` (PDF/A) writes the key
+  `/OutputCondition` (was misspelled), a valid date for the attached files and a random `/ID` per document.
+  `Signature::getPassword()` and `getCertificate()` return `?string` (they used to fail with a `TypeError` when unset).
+  The `crop` option of `Pdf::drawImage()` works again: it wrote in a folder that does not exist
+  (`vendor/web/media/pdf`), it now uses a temporary file deleted after drawing.
+
 ### Configuration
 
 New options `lle_pdf_generator.image_dirs` (default: none) and `lle_pdf_generator.preview_limit` (default: 10): see
