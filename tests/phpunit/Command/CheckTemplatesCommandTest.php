@@ -51,12 +51,13 @@ class CheckTemplatesCommandTest extends TestCase
     public function testCleanTemplates(): void
     {
         file_put_contents($this->dir . 'bl.docx', DocxFactory::bytes());
+        file_put_contents($this->dir . 'report.template.json', '{"formatVersion":"1.0"}');
 
-        // "bl" without extension is found, a tcpdf class name is not a file
-        $tester = $this->check(['BL' => 'bl', 'TC' => 'App\\Pdf\\Letter'], ['TC' => 'tcpdf']);
+        // without extension, the file is found; a tcpdf class name is not a file
+        $tester = $this->check(['BL' => 'bl', 'RP' => 'report', 'TC' => 'App\\Pdf\\Letter'], ['RP' => 'crudit_report', 'TC' => 'tcpdf']);
 
         $this->assertSame(0, $tester->getStatusCode());
-        $this->assertStringContainsString('1 file(s) checked', $tester->getDisplay());
+        $this->assertStringContainsString('2 file(s) checked', $tester->getDisplay());
     }
 
     public function testTemplateWithALinkedImageIsReported(): void

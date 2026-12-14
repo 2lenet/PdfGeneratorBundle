@@ -3,6 +3,7 @@
 namespace Lle\PdfGeneratorBundle\Command;
 
 use Lle\PdfGeneratorBundle\Entity\PdfModelInterface;
+use Lle\PdfGeneratorBundle\Generator\CruditReportGenerator;
 use Lle\PdfGeneratorBundle\Generator\PdfGenerator;
 use Lle\PdfGeneratorBundle\Generator\TcpdfGenerator;
 use Lle\PdfGeneratorBundle\Library\ModelFileChecker;
@@ -43,10 +44,13 @@ final class CheckTemplatesCommand extends Command
 
                     continue;
                 }
-                // only the files: the resource of a tcpdf template is a class name; ".docx" can be left out
+                // only the files: the resource of a tcpdf template is a class name; the extension can be left out
+                // (".docx" of word_to_pdf, ".template.json" of crudit_report)
                 $file = $folder . $resource;
-                if (!is_file($file) && is_file($file . '.docx')) {
-                    $file .= '.docx';
+                foreach (['.docx', CruditReportGenerator::EXTENSION] as $extension) {
+                    if (!is_file($file) && is_file($file . $extension)) {
+                        $file .= $extension;
+                    }
                 }
                 if (!is_file($file)) {
                     // the resource of a tcpdf template is a class name; any other type reads a file
