@@ -1,5 +1,14 @@
 # Upgrade guide
 
+## Security fixes (security audit)
+
+- **Generated PDFs are deleted from the temporary folder.** `PdfGenerator::generatePath()` and
+  `PdfToPdfArchiveConverter::convertToZugferdPdf()` return a file that **the caller deletes** once used.
+- **Import and export of the templates follow the rules of the upload** ([Copy the templates](transfer.md)): the
+  files of the templates must be `.docx` or `.json`, those of `assets/` and `fonts/` must be images and fonts accepted
+  by the library (extension, content, 10 MB). The export leaves out the other files. An archive made by an older
+  version that holds other files is refused: remove them from the archive.
+
 ## To 5.1 (history of the template files)
 
 ### Database

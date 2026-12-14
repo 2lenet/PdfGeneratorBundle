@@ -8,6 +8,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use Lle\PdfGeneratorBundle\Generator\CruditReportGenerator;
 use Lle\PdfGeneratorBundle\Exception\ImportBackupException;
 use Lle\PdfGeneratorBundle\Generator\PdfGenerator;
+use Lle\PdfGeneratorBundle\Library\TemplateLibrary;
 
 /**
  * Copies the PDF templates from one platform to another (local ↔ production): a zip archive holds the rows of the
@@ -17,6 +18,10 @@ use Lle\PdfGeneratorBundle\Generator\PdfGenerator;
  *
  * Import replaces all the templates: the table is emptied then filled with the rows of the archive (ids kept), the
  * files of the old templates and the library are replaced by those of the archive. The .sql file is never executed.
+ *
+ * The files of the archive follow the rules of the upload: the library accepts the images and fonts of
+ * TemplateLibrary (extension, content, size), the templates only MODEL_EXTENSIONS. The export leaves out the others,
+ * so that an archive made by export() can always be imported.
  */
 class ModelTransfer
 {
@@ -31,6 +36,9 @@ class ModelTransfer
     /** Folders of the template library, exported and replaced as a whole. */
     public const LIBRARY_DIRS = ['assets', 'fonts'];
 
+    /** Extensions of the files of the templates: .docx, and .template.json of the crudit_report templates. */
+    public const MODEL_EXTENSIONS = ['docx', 'json'];
+
     /** Maximum uncompressed size of the archive (bytes really extracted), and maximum number of files. */
     public const MAX_SIZE = 512 << 20;
 
@@ -42,6 +50,7 @@ class ModelTransfer
     public function __construct(
         protected EntityManagerInterface $em,
         protected PdfGenerator $pdfGenerator,
+        protected TemplateLibrary $library = new TemplateLibrary(),
     ) {
     }
 
@@ -116,6 +125,7 @@ class ModelTransfer
                 foreach ($entries as $index => $relative) {
                     $this->extract($zip, $index, $staging . '/' . $relative, $size);
                 }
+                $this->checkLibraryFiles($staging, $entries);
 
                 $this->replace($root, $staging, $data['rows'], $columns);
             } finally {
@@ -226,6 +236,29 @@ class ModelTransfer
                 || (str_ends_with($relative, $extension) && in_array(substr($relative, 0, -strlen($extension)), $paths, true));
             if (!$model && !$this->isLibraryFile($relative)) {
                 throw new \InvalidArgumentException('Archive refused: ' . self::FILES_DIR . $relative . ' is not a file of a template nor of the library');
+            }
+            if (!$this->isAllowedFile($relative)) {
+                throw new \InvalidArgumentException('Archive refused: ' . self::FILES_DIR . $relative . ': extension refused');
+            }
+        }
+    }
+
+    /**
+     * The files of the library extracted to $staging follow the rules of the upload (content and size, the
+     * extension is already checked).
+     *
+     * @param array<int, string> $entries
+     */
+    private function checkLibraryFiles(string $staging, array $entries): void
+    {
+        foreach ($entries as $relative) {
+            if (!$this->isLibraryFile($relative)) {
+                continue;
+            }
+            try {
+                $this->library->check($staging . '/' . $relative, $relative);
+            } catch (\InvalidArgumentException $e) {
+                throw new \InvalidArgumentException('Archive refused: ' . self::FILES_DIR . $e->getMessage(), 0, $e);
             }
         }
     }
@@ -471,6 +504,16 @@ class ModelTransfer
         return array_values(array_unique($files));
     }
 
+    /** Extension of the files accepted: images and fonts in the library, MODEL_EXTENSIONS for the templates. */
+    private function isAllowedFile(string $relative): bool
+    {
+        $extension = strtolower(pathinfo($relative, PATHINFO_EXTENSION));
+
+        return $this->isLibraryFile($relative)
+            ? isset(TemplateLibrary::EXTENSIONS[$extension])
+            : in_array($extension, self::MODEL_EXTENSIONS, true);
+    }
+
     private function isLibraryFile(string $relative): bool
     {
         return in_array(explode('/', $relative)[0], self::LIBRARY_DIRS, true);
@@ -551,7 +594,8 @@ class ModelTransfer
                 }
             }
         }
-        $files = array_values(array_unique($files));
+        // the import refuses the other extensions
+        $files = array_values(array_unique(array_filter($files, $this->isAllowedFile(...))));
         sort($files);
 
         return $files;

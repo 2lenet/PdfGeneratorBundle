@@ -15,6 +15,9 @@ use PHPUnit\Framework\TestCase;
 
 class ModelTransferTest extends TestCase
 {
+    /** PNG 1×1 transparent */
+    private const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+
     private string $dir;
 
     private EntityManager $em;
@@ -76,7 +79,9 @@ class ModelTransferTest extends TestCase
         $this->insert(['id' => 7, 'code' => 'FACT', 'path' => 'f.template.json', 'libelle' => 'Invoice', 'type' => 'crudit_report']);
         file_put_contents($this->dir . '/source/bl.docx', 'docx');
         file_put_contents($this->dir . '/source/f.template.json', '{}');
-        file_put_contents($this->dir . '/source/assets/logo.png', 'png');
+        file_put_contents($this->dir . '/source/assets/logo.png', base64_decode(self::PNG));
+        // not an image nor a font: neither exported nor imported (the import would refuse it)
+        file_put_contents($this->dir . '/source/assets/notes.txt', 'notes');
         file_put_contents($this->dir . '/source/.cache', 'hidden');
         mkdir($this->dir . '/source/generated');
         file_put_contents($this->dir . '/source/generated/invoice.pdf', 'not a template');
@@ -103,7 +108,7 @@ class ModelTransferTest extends TestCase
         file_put_contents($this->dir . '/target/other.docx', 'other');
         file_put_contents($this->dir . '/target/.gitkeep', '');
         mkdir($this->dir . '/target/assets');
-        file_put_contents($this->dir . '/target/assets/old.png', 'old');
+        file_put_contents($this->dir . '/target/assets/old.png', base64_decode(self::PNG));
         mkdir($this->dir . '/target/generated');
         file_put_contents($this->dir . '/target/generated/kept.pdf', 'kept');
 
@@ -116,7 +121,7 @@ class ModelTransferTest extends TestCase
         ], $this->rows());
         $this->assertFileDoesNotExist($this->dir . '/target/other.docx');
         $this->assertFileExists($this->dir . '/target/.gitkeep');
-        $this->assertSame('png', file_get_contents($this->dir . '/target/assets/logo.png'));
+        $this->assertSame(base64_decode(self::PNG), file_get_contents($this->dir . '/target/assets/logo.png'));
         $this->assertFileDoesNotExist($this->dir . '/target/assets/old.png');
         $this->assertSame('kept', file_get_contents($this->dir . '/target/generated/kept.pdf'));
         $this->assertSame(['.gitkeep', 'assets', 'bl.docx', 'f.template.json', 'generated'], array_values(array_diff(scandir($this->dir . '/target'), ['.', '..'])));
@@ -175,6 +180,11 @@ class ModelTransferTest extends TestCase
         yield 'hidden element' => [['pdfmodel.json' => $data, 'pdfmodel/.htaccess' => 'x'], 'forbidden path'];
         yield 'path outside the folder' => [['pdfmodel.json' => json_encode(['format' => 1, 'rows' => [['id' => 1, 'code' => 'X', 'path' => 'x.docx,../../.env', 'libelle' => 'X']]])], 'outside the templates folder'];
         yield 'file of no template' => [['pdfmodel.json' => $data, 'pdfmodel/evil.php' => 'x'], 'not a file of a template'];
+        yield 'script in the library' => [['pdfmodel.json' => $data, 'pdfmodel/assets/shell.php' => '<?php'], 'extension refused'];
+        yield 'script as a font' => [['pdfmodel.json' => $data, 'pdfmodel/fonts/run.phtml' => '<?php'], 'extension refused'];
+        yield 'library image that is not an image' => [['pdfmodel.json' => $data, 'pdfmodel/assets/logo.png' => '<?php echo 1;'], 'does not match the extension png'];
+        yield 'library font that is not a font' => [['pdfmodel.json' => $data, 'pdfmodel/fonts/a.ttf' => 'not a font'], 'does not match the extension ttf'];
+        yield 'template with a script extension' => [['pdfmodel.json' => json_encode(['format' => 1, 'rows' => [['id' => 1, 'code' => 'X', 'path' => 'x.php', 'libelle' => 'X']]]), 'pdfmodel/x.php' => '<?php'], 'extension refused'];
     }
 
     /**
