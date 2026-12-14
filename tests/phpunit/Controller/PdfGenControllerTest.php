@@ -73,4 +73,70 @@ class PdfGenControllerTest extends TestCase
         $this->expectException(TooManyRequestsHttpException::class);
         $controller->showModele(7);
     }
+
+    private string $dir;
+
+    /** @return array{PdfGenController, PdfModel} */
+    private function downloadController(string $path, bool $granted = true): array
+    {
+        $this->dir = sys_get_temp_dir() . '/dl-' . uniqid() . '/';
+        mkdir($this->dir . 'sub', 0o777, true);
+        file_put_contents($this->dir . 'bl.docx', 'template');
+        file_put_contents(dirname($this->dir) . '/dl-secret.txt', 'secret');
+        $model = (new PdfModel())->setId(3)->setCode('BL')->setPath($path);
+        $repository = $this->createStub(ObjectRepository::class);
+        $repository->method('find')->willReturn($model);
+        $generator = $this->createStub(PdfGenerator::class);
+        $generator->method('getRepository')->willReturn($repository);
+        $generator->method('getPath')->willReturn($this->dir);
+
+        return [$this->controller($generator, $granted), $model];
+    }
+
+    protected function tearDown(): void
+    {
+        if (isset($this->dir)) {
+            @unlink($this->dir . 'bl.docx');
+            @rmdir($this->dir . 'sub');
+            @rmdir($this->dir);
+            @unlink(dirname($this->dir) . '/dl-secret.txt');
+        }
+    }
+
+    public function testDownloadOfATemplateFile(): void
+    {
+        [$controller] = $this->downloadController('bl.docx');
+
+        $response = $controller->downloadModele(3);
+
+        $this->assertStringContainsString('attachment; filename=bl.docx', (string)$response->headers->get('Content-Disposition'));
+    }
+
+    public function testDownloadNeedsTheShowRole(): void
+    {
+        [$controller] = $this->downloadController('bl.docx', false);
+
+        $this->expectException(AccessDeniedException::class);
+        $controller->downloadModele(3);
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function refusedPaths(): iterable
+    {
+        yield 'parent folder' => ['../dl-secret.txt'];
+        yield 'parent folder through a subfolder' => ['sub/../../dl-secret.txt'];
+        yield 'absolute path' => ['/etc/passwd'];
+        yield 'folder' => ['sub'];
+        yield 'missing' => ['missing.docx'];
+        yield 'empty' => [''];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('refusedPaths')]
+    public function testDownloadOfAFileOutsideTheTemplatesFolderIsNotFound(string $path): void
+    {
+        [$controller] = $this->downloadController($path);
+
+        $this->expectException(\Symfony\Component\HttpKernel\Exception\NotFoundHttpException::class);
+        $controller->downloadModele(3);
+    }
 }
