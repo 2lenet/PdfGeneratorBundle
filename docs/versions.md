@@ -26,7 +26,10 @@ foreign key would block. The versions of a template are those of its id **and** 
 that has the id of another template of this platform does not show its history. When the code of a template changes,
 its versions follow it, unless its id already has versions under the new code (history of another template, before an
 import): the two histories are not mixed, the old one stays under the old code and a warning is logged. The history of
-a deleted template is kept.
+a template deleted in the application is deleted with its versions and their copies in `.versions/` (otherwise they
+would stay downloadable and use disk space). A template removed by the import of an archive keeps its history, which
+is not downloadable (the download needs the template to exist). The history is deleted right after the flush of the
+deletion: if a transaction of your own is rolled back after that, the template comes back without its history.
 
 A unique index on (`model_id`, `model_code`, `number`) prevents two versions with the same number: when two uploads
 of the same template save their version at the same time, the second one takes the next number (up to 3 attempts).

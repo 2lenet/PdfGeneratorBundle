@@ -3,6 +3,7 @@
 namespace Lle\PdfGeneratorBundle\Controller;
 
 use Lle\PdfGeneratorBundle\Exception\ImportBackupException;
+use Lle\PdfGeneratorBundle\Lib\SameSiteUrl;
 use Lle\PdfGeneratorBundle\Security\PdfModelRoles;
 use Lle\PdfGeneratorBundle\Transfer\ModelTransfer;
 use Psr\Log\LoggerInterface;
@@ -39,7 +40,7 @@ class ModelTransferController extends AbstractController
         if (!ModelTransfer::isAvailable()) {
             $this->addFlash('danger', $this->trans('flash.pdfmodel_zip_missing'));
 
-            return $this->redirect($this->back($request));
+            return $this->redirect(SameSiteUrl::back($request));
         }
 
         $response = new BinaryFileResponse($this->transfer->export(), 200, ['Content-Type' => 'application/zip']);
@@ -59,7 +60,7 @@ class ModelTransferController extends AbstractController
     public function import(Request $request): RedirectResponse
     {
         $this->denyAccessUnlessGranted(PdfModelRoles::IMPORT);
-        $back = $this->back($request);
+        $back = SameSiteUrl::back($request);
 
         $file = $request->files->get('archive');
         if (!ModelTransfer::isAvailable()) {
@@ -94,14 +95,6 @@ class ModelTransferController extends AbstractController
         }
 
         return $this->redirect($back);
-    }
-
-    /** Previous page, if it is on this site. */
-    private function back(Request $request): string
-    {
-        $referer = (string)$request->headers->get('referer');
-
-        return parse_url($referer, PHP_URL_HOST) === $request->getHost() ? $referer : '/';
     }
 
     /** @param array<string, string|int> $parameters */

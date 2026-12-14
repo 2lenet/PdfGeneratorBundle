@@ -81,6 +81,12 @@ Changes of behavior from the security audit:
   `symfony/dotenv` are no longer required by the bundle (unused; PhpWord brings the Laminas packages itself): if your
   application uses them, require them yourself. The bundle conflicts with `2lenet/crudit-bundle` older than 1.20.
 
+- **The history of a deleted template is deleted with it** (rows of `lle_pdf_model_version` and copies in `.versions/`).
+  Histories of templates deleted before 5.1 stay on disk and in the table, and are no longer downloadable: delete them
+  by hand if needed. The download of a version now requires its template to exist, like the restoration.
+- **Return to the previous page** (import, restoration, designer) is checked on the scheme, host **and port**, without
+  user info, by one shared class (`SameSiteUrl`): a `Referer` on another port is ignored.
+
 ### Configuration
 
 New options `lle_pdf_generator.image_dirs` (default: none) and `lle_pdf_generator.preview_limit` (default: 10): see

@@ -8,6 +8,7 @@ use Lle\PdfGeneratorBundle\Exception\LibraryFileExistsException;
 use Lle\PdfGeneratorBundle\Generator\CruditReportGenerator;
 use Lle\PdfGeneratorBundle\Generator\PdfGenerator;
 use Lle\PdfGeneratorBundle\Library\TemplateLibrary;
+use Lle\PdfGeneratorBundle\Lib\SameSiteUrl;
 use Lle\PdfGeneratorBundle\Security\PdfModelRoles;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\DependencyInjection\ParameterBag\ParameterBagInterface;
@@ -54,7 +55,7 @@ class CruditDesignerController extends AbstractController
             'template' => $this->generateUrl('lle_pdf_generator_crudit_template', ['id' => $id]),
             'library' => substr($library, 0, -1),
             'files' => $this->generateUrl('lle_pdf_generator_crudit_library_list'),
-            'back' => $this->sameSite($request, $request->query->get('back') ?? $request->headers->get('referer')),
+            'back' => SameSiteUrl::check($request, $request->query->get('back') ?? $request->headers->get('referer')),
             'title' => $model->getLibelle(),
         ]);
 
@@ -276,27 +277,6 @@ class CruditDesignerController extends AbstractController
         }
 
         return new JsonResponse(['uri' => $uri], Response::HTTP_CREATED);
-    }
-
-    /**
-     * $url if it is a path or an http(s) URL of the application host, otherwise null: the designer shows it as a link,
-     * which must not lead to another site nor run a javascript: URL.
-     */
-    private function sameSite(Request $request, ?string $url): ?string
-    {
-        if ($url === null || $url === '' || preg_match('/[\x00-\x20\\\\]/', $url)) {
-            return null;
-        }
-        if (str_starts_with($url, '/')) {
-            return str_starts_with($url, '//') ? null : $url;
-        }
-
-        $parts = parse_url($url);
-
-        return is_array($parts)
-            && in_array(strtolower($parts['scheme'] ?? ''), ['http', 'https'], true)
-            && strtolower($parts['host'] ?? '') === strtolower($request->getHost())
-            ? $url : null;
     }
 
     private function getModel(int $id): PdfModelInterface

@@ -6,6 +6,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use Lle\PdfGeneratorBundle\Entity\PdfModelInterface;
 use Lle\PdfGeneratorBundle\Entity\PdfModelVersion;
 use Lle\PdfGeneratorBundle\Generator\PdfGenerator;
+use Lle\PdfGeneratorBundle\Lib\SameSiteUrl;
 use Lle\PdfGeneratorBundle\Repository\PdfModelVersionRepository;
 use Lle\PdfGeneratorBundle\Security\PdfModelRoles;
 use Lle\PdfGeneratorBundle\Version\VersionHistory;
@@ -65,6 +66,11 @@ class PdfModelVersionController extends AbstractController
     {
         $this->denyAccessUnlessGranted(PdfModelRoles::SHOW);
         $version = $this->getVersion($id);
+        // the template must still exist (a deleted template keeps no history, see VersionPurger)
+        $model = $this->pdfGenerator->getRepository()->find($version->getModelId());
+        if (!$model instanceof PdfModelInterface || !VersionRestorer::isVersionOf($version, $model)) {
+            throw $this->createNotFoundException('Template of the version ' . $id . ' not found');
+        }
         $file = $this->storage->path((string)$version->getStoredName());
         if (!is_file($file)) {
             throw $this->createNotFoundException('File of the version ' . $id . ' not found');
@@ -97,7 +103,7 @@ class PdfModelVersionController extends AbstractController
             }
         }
 
-        return $this->redirect($this->back($request));
+        return $this->redirect(SameSiteUrl::back($request));
     }
 
     private function getVersion(int $id): PdfModelVersion
@@ -111,14 +117,6 @@ class PdfModelVersionController extends AbstractController
         $repository = $this->em->getRepository(PdfModelVersion::class);
 
         return $repository;
-    }
-
-    /** Previous page, if it is on this site. */
-    private function back(Request $request): string
-    {
-        $referer = (string)$request->headers->get('referer');
-
-        return parse_url($referer, PHP_URL_HOST) === $request->getHost() ? $referer : '/';
     }
 
     /** @param array<string, string|int> $parameters */
