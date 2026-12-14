@@ -22,6 +22,9 @@ use Symfony\Component\OptionsResolver\OptionsResolver;
 /** Form of the PDF templates admin screen. */
 class PdfModelType extends AbstractType
 {
+    /** Maximum length of the text fields (columns of PdfModelTrait): more would be an SQL error. */
+    private const MAX_LENGTHS = ['libelle' => 255, 'code' => 50];
+
     public function __construct(
         protected PdfGenerator $pdfGenerator,
         protected CruditReportGenerator $cruditReportGenerator,
@@ -34,8 +37,14 @@ class PdfModelType extends AbstractType
     {
         $types = $this->pdfGenerator->getTypes();
 
-        $builder->add('libelle', null, ['label' => 'field.libelle']);
-        $builder->add('code', null, ['label' => 'field.code']);
+        foreach (self::MAX_LENGTHS as $field => $max) {
+            $builder->add($field, null, ['label' => 'field.' . $field, 'attr' => ['maxlength' => $max]]);
+            $builder->get($field)->addEventListener(FormEvents::POST_SUBMIT, function (FormEvent $event) use ($max): void {
+                if (mb_strlen((string)$event->getData()) > $max) {
+                    $event->getForm()->addError(new FormError('Maximum ' . $max . ' characters'));
+                }
+            });
+        }
         $this->addTypeField($builder, $types, null);
         // a template of several resources (type "word_to_pdf,tcpdf", one per file of the path) keeps its type: it is
         // added to the choices, the screen does not create such templates (one file only)

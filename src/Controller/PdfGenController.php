@@ -42,7 +42,8 @@ class PdfGenController extends AbstractController
     {
         $this->denyAccessUnlessGranted(PdfModelRoles::SHOW);
 
-        return $this->pdfGenerator->generateResponse((string)$this->getModel($id)->getCode(), [[]]);
+        // the template of the id, not the first one of its code: codes can be shared (setCriteria(): a template per tenant)
+        return $this->pdfGenerator->generateByModelResponse($this->getModel($id), [[]]);
     }
 
     private function getModel(int $id): PdfModelInterface

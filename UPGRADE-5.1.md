@@ -65,6 +65,11 @@ Changes of behavior from the security audit:
   generation with a `TypeError`: the variable keeps its name like an unknown variable. A value found by the fallback
   of an unknown variable is escaped like the others.
 
+- **The preview ("Show the PDF") renders the template of the screen**, found by its id: it used to look for the first
+  template of the same code. The `code` is still not unique, on purpose: with `setCriteria()` (a template per tenant)
+  several templates share a code. The form refuses a `code` of more than 50 characters and a `libelle` of more than
+  255 (SQL error before).
+
 ### Configuration
 
 New option `lle_pdf_generator.image_dirs` (default: none): see [Configuration](docs/configuration.md).
