@@ -34,7 +34,8 @@ Before writing anything, the import checks the archive and refuses:
 - a missing or unknown `pdfmodel.json`;
 - a path with `..`, absolute, or with a hidden element;
 - a file that is neither named by a row of the archive nor in `assets/` or `fonts/`;
-- a file of a template that is not a `.docx` or a `.json` (`.template.json`);
+- a file of a template that is not a valid `.docx` (zip archive with `word/document.xml`, without external reference,
+  see [Word templates](word-to-pdf.md#safety)) or a valid `.json` (`.template.json`, an object), or more than 20 MB;
 - a file of `assets/` or `fonts/` that the upload of the library would refuse: extension other than png, jpg, jpeg,
   gif, svg, webp, ttf, otf, content that does not match the extension (image that cannot be read, font without
   TrueType / OpenType signature), more than 10 MB;

@@ -2,6 +2,7 @@
 
 namespace Lle\PdfGeneratorBundle\Generator;
 
+use Lle\PdfGeneratorBundle\Lib\DocxInspector;
 use Lle\PdfGeneratorBundle\Lib\ImagePathResolver;
 use Lle\PdfGeneratorBundle\Lib\PdfIterable;
 use Lle\PdfGeneratorBundle\Exception\ModelNotFoundException;
@@ -15,6 +16,9 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 class WordToPdfGenerator extends AbstractPdfGenerator
 {
+    /** Largest PDF accepted from the conversion service, in bytes. */
+    public const MAX_PDF_SIZE = 200 << 20;
+
     public function __construct(
         private PropertyAccessorInterface $propertyAccess,
         private HttpClientInterface $httpClient,
@@ -63,6 +67,12 @@ class WordToPdfGenerator extends AbstractPdfGenerator
 
     private function wordToPdf(string $source, iterable $params, string $savePath, array $options): void
     {
+        // the template, which a user may have sent, must not make LibreOffice read a file or call an address
+        $references = DocxInspector::externalReferences($source);
+        if ($references !== []) {
+            throw new \RuntimeException('PDF GENERATOR ERROR: ' . basename($source) . ': external reference refused (' . implode('; ', $references) . ')');
+        }
+
         $templateProcessor = new TemplateProcessor($source);
 
         $tmpFile = tempnam(sys_get_temp_dir(), 'tmp');
@@ -77,9 +87,23 @@ class WordToPdfGenerator extends AbstractPdfGenerator
             $response = $this->httpClient->request(
                 'POST',
                 $this->parameterBag->get('lle.pdf.unoserver'),
-                ['body' => file_get_contents($tmpFile)]
+                [
+                    'body' => file_get_contents($tmpFile),
+                    'timeout' => 60,
+                    'max_duration' => 300,
+                    // a service that answers more than a document is cut
+                    'on_progress' => static function (int $downloaded): void {
+                        if ($downloaded > self::MAX_PDF_SIZE) {
+                            throw new \RuntimeException('PDF GENERATOR ERROR: the conversion service answers more than ' . (self::MAX_PDF_SIZE >> 20) . ' MB');
+                        }
+                    },
+                ]
             );
-            file_put_contents($savePath, $response->getContent());
+            $pdf = $response->getContent();
+            if (!str_starts_with($pdf, '%PDF-')) {
+                throw new \RuntimeException('PDF GENERATOR ERROR: the conversion service did not answer a PDF');
+            }
+            file_put_contents($savePath, $pdf);
         } finally {
             @unlink($tmpFile);
         }

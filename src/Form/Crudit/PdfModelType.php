@@ -8,12 +8,15 @@ use Lle\PdfGeneratorBundle\DataModel\DataModelRegistry;
 use Lle\PdfGeneratorBundle\Entity\PdfModelInterface;
 use Lle\PdfGeneratorBundle\Generator\CruditReportGenerator;
 use Lle\PdfGeneratorBundle\Generator\PdfGenerator;
+use Lle\PdfGeneratorBundle\Library\ModelFileChecker;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
 use Symfony\Component\Form\FormBuilderInterface;
+use Symfony\Component\Form\FormError;
 use Symfony\Component\Form\FormEvent;
 use Symfony\Component\Form\FormEvents;
 use Symfony\Component\Form\FormInterface;
+use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\OptionsResolver\OptionsResolver;
 
 /** Form of the PDF templates admin screen. */
@@ -23,6 +26,7 @@ class PdfModelType extends AbstractType
         protected PdfGenerator $pdfGenerator,
         protected CruditReportGenerator $cruditReportGenerator,
         protected DataModelRegistry $dataModels,
+        protected ModelFileChecker $modelFiles = new ModelFileChecker(),
     ) {
     }
 
@@ -54,6 +58,19 @@ class PdfModelType extends AbstractType
             ]);
         }
         $builder->add('file', FileType::class, ['label' => 'field.file']);
+        // a file sent by the user follows the rules of ModelFileChecker (extension, size, content, no external
+        // reference); an error here keeps the template from being saved
+        $builder->get('file')->addEventListener(FormEvents::POST_SUBMIT, function (FormEvent $event): void {
+            $file = $event->getData();
+            if (!$file instanceof UploadedFile) {
+                return;
+            }
+            try {
+                $this->modelFiles->check($file->getPathname(), $file->getClientOriginalName());
+            } catch (\InvalidArgumentException $e) {
+                $event->getForm()->addError(new FormError($e->getMessage()));
+            }
+        });
         $builder->add('description', null, ['label' => 'field.description']);
 
         // A crudit_report template can be created without file: it starts from an empty template, to edit in the designer.

@@ -49,6 +49,15 @@ Changes of behavior from the security audit:
   by the library (extension, content, 10 MB). The export leaves out the other files. An archive made by an older
   version that holds other files is refused: remove them from the archive.
 
+- **Template files are checked when they are sent.** The `file` field of the admin screen and the import of an archive
+  accept `.docx` (a valid Word document, 20 MB at most) and `.json`, nothing else. A `.docx` with an external
+  reference (linked image or object, `INCLUDETEXT`/`INCLUDEPICTURE`/`LINK` field…) is refused, and so is a
+  conversion of such a template already on the disk: remove the links from the document (insert the images). See
+  [Word templates](docs/word-to-pdf.md#safety).
+- **The answer of unoserver is checked**: it must come in 60 s without data and 300 s in all, be at most 200 MB and
+  start with `%PDF-`.
+- Isolate the unoserver service (no shared volume, no internal network): see [Installation](docs/installation.md).
+
 ### Configuration
 
 New option `lle_pdf_generator.image_dirs` (default: none): see [Configuration](docs/configuration.md).

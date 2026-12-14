@@ -9,6 +9,7 @@ use Doctrine\ORM\ORMSetup;
 use Doctrine\ORM\Tools\SchemaTool;
 use Lle\PdfGeneratorBundle\Entity\PdfModel;
 use Lle\PdfGeneratorBundle\Generator\PdfGenerator;
+use Lle\PdfGeneratorBundle\Tests\Lib\Fixtures\DocxFactory;
 use Lle\PdfGeneratorBundle\Transfer\ModelTransfer;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -77,7 +78,7 @@ class ModelTransferTest extends TestCase
     {
         $this->insert(['id' => 3, 'code' => 'BL', 'path' => 'bl.docx', 'libelle' => "Summer's note", 'type' => null]);
         $this->insert(['id' => 7, 'code' => 'FACT', 'path' => 'f.template.json', 'libelle' => 'Invoice', 'type' => 'crudit_report']);
-        file_put_contents($this->dir . '/source/bl.docx', 'docx');
+        file_put_contents($this->dir . '/source/bl.docx', DocxFactory::bytes());
         file_put_contents($this->dir . '/source/f.template.json', '{}');
         file_put_contents($this->dir . '/source/assets/logo.png', base64_decode(self::PNG));
         // not an image nor a font: neither exported nor imported (the import would refuse it)
@@ -141,7 +142,7 @@ class ModelTransferTest extends TestCase
             ['id' => 2, 'code' => 'NEW', 'path' => 'new.docx', 'libelle' => 'New'],
             ['id' => 3, 'code' => 'BAD', 'path' => null, 'libelle' => 'Bad'],
         ]]));
-        $zip->addFromString('pdfmodel/new.docx', 'new');
+        $zip->addFromString('pdfmodel/new.docx', DocxFactory::bytes());
         $zip->close();
 
         try {
@@ -180,6 +181,9 @@ class ModelTransferTest extends TestCase
         yield 'hidden element' => [['pdfmodel.json' => $data, 'pdfmodel/.htaccess' => 'x'], 'forbidden path'];
         yield 'path outside the folder' => [['pdfmodel.json' => json_encode(['format' => 1, 'rows' => [['id' => 1, 'code' => 'X', 'path' => 'x.docx,../../.env', 'libelle' => 'X']]])], 'outside the templates folder'];
         yield 'file of no template' => [['pdfmodel.json' => $data, 'pdfmodel/evil.php' => 'x'], 'not a file of a template'];
+        yield 'docx that is not a docx' => [['pdfmodel.json' => $data, 'pdfmodel/x.docx' => 'not a zip'], 'is not a valid .docx'];
+        yield 'docx with a linked image' => [['pdfmodel.json' => $data, 'pdfmodel/x.docx' => DocxFactory::bytes('', ['word/_rels/document.xml.rels' => DocxFactory::relation('image', 'file:///etc/passwd')])], 'external reference refused'];
+        yield 'template that is not json' => [['pdfmodel.json' => json_encode(['format' => 1, 'rows' => [['id' => 1, 'code' => 'X', 'path' => 'f.template.json', 'libelle' => 'X']]]), 'pdfmodel/f.template.json' => 'not json'], 'is not a valid JSON template'];
         yield 'script in the library' => [['pdfmodel.json' => $data, 'pdfmodel/assets/shell.php' => '<?php'], 'extension refused'];
         yield 'script as a font' => [['pdfmodel.json' => $data, 'pdfmodel/fonts/run.phtml' => '<?php'], 'extension refused'];
         yield 'library image that is not an image' => [['pdfmodel.json' => $data, 'pdfmodel/assets/logo.png' => '<?php echo 1;'], 'does not match the extension png'];

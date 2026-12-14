@@ -8,6 +8,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use Lle\PdfGeneratorBundle\Generator\CruditReportGenerator;
 use Lle\PdfGeneratorBundle\Exception\ImportBackupException;
 use Lle\PdfGeneratorBundle\Generator\PdfGenerator;
+use Lle\PdfGeneratorBundle\Library\ModelFileChecker;
 use Lle\PdfGeneratorBundle\Library\TemplateLibrary;
 
 /**
@@ -20,7 +21,8 @@ use Lle\PdfGeneratorBundle\Library\TemplateLibrary;
  * files of the old templates and the library are replaced by those of the archive. The .sql file is never executed.
  *
  * The files of the archive follow the rules of the upload: the library accepts the images and fonts of
- * TemplateLibrary (extension, content, size), the templates only MODEL_EXTENSIONS. The export leaves out the others,
+ * TemplateLibrary (extension, content, size), the templates those of ModelFileChecker (.docx without external
+ * reference, .json). The export leaves out the others,
  * so that an archive made by export() can always be imported.
  */
 class ModelTransfer
@@ -37,7 +39,7 @@ class ModelTransfer
     public const LIBRARY_DIRS = ['assets', 'fonts'];
 
     /** Extensions of the files of the templates: .docx, and .template.json of the crudit_report templates. */
-    public const MODEL_EXTENSIONS = ['docx', 'json'];
+    public const MODEL_EXTENSIONS = ModelFileChecker::EXTENSIONS;
 
     /** Maximum uncompressed size of the archive (bytes really extracted), and maximum number of files. */
     public const MAX_SIZE = 512 << 20;
@@ -51,6 +53,7 @@ class ModelTransfer
         protected EntityManagerInterface $em,
         protected PdfGenerator $pdfGenerator,
         protected TemplateLibrary $library = new TemplateLibrary(),
+        protected ModelFileChecker $modelFiles = new ModelFileChecker(),
     ) {
     }
 
@@ -125,7 +128,7 @@ class ModelTransfer
                 foreach ($entries as $index => $relative) {
                     $this->extract($zip, $index, $staging . '/' . $relative, $size);
                 }
-                $this->checkLibraryFiles($staging, $entries);
+                $this->checkExtractedFiles($staging, $entries);
 
                 $this->replace($root, $staging, $data['rows'], $columns);
             } finally {
@@ -244,19 +247,20 @@ class ModelTransfer
     }
 
     /**
-     * The files of the library extracted to $staging follow the rules of the upload (content and size, the
-     * extension is already checked).
+     * The files extracted to $staging follow the rules of the upload (content and size, the extension is already
+     * checked): TemplateLibrary for the library, ModelFileChecker for the templates.
      *
      * @param array<int, string> $entries
      */
-    private function checkLibraryFiles(string $staging, array $entries): void
+    private function checkExtractedFiles(string $staging, array $entries): void
     {
         foreach ($entries as $relative) {
-            if (!$this->isLibraryFile($relative)) {
-                continue;
-            }
             try {
-                $this->library->check($staging . '/' . $relative, $relative);
+                if ($this->isLibraryFile($relative)) {
+                    $this->library->check($staging . '/' . $relative, $relative);
+                } else {
+                    $this->modelFiles->check($staging . '/' . $relative, $relative);
+                }
             } catch (\InvalidArgumentException $e) {
                 throw new \InvalidArgumentException('Archive refused: ' . self::FILES_DIR . $e->getMessage(), 0, $e);
             }

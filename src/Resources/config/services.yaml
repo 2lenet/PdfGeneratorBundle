@@ -36,6 +36,8 @@ services:
 
     Lle\PdfGeneratorBundle\Library\TemplateLibrary: ~
 
+    Lle\PdfGeneratorBundle\Library\ModelFileChecker: ~
+
     Lle\PdfGeneratorBundle\Transfer\ModelTransfer: ~
 
     # history of the template files (PdfModelVersion)
