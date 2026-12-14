@@ -38,6 +38,11 @@ services:
 
     Lle\PdfGeneratorBundle\Library\ModelFileChecker: ~
 
+    Lle\PdfGeneratorBundle\Lib\PreviewThrottle:
+        arguments:
+            $cache: '@cache.app'
+            $limit: '%lle.pdf.preview_limit%'
+
     Lle\PdfGeneratorBundle\Transfer\ModelTransfer: ~
 
     # history of the template files (PdfModelVersion)

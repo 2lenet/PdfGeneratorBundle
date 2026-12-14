@@ -5,6 +5,7 @@ namespace Lle\PdfGeneratorBundle\Generator;
 use Lle\PdfGeneratorBundle\DataModel\DataModelRegistry;
 use Lle\PdfGeneratorBundle\Exception\ModelNotFoundException;
 use Symfony\Component\DependencyInjection\ParameterBag\ParameterBagInterface;
+use Lle\PdfGeneratorBundle\Lib\ProcessEnvironment;
 use Symfony\Component\Process\ExecutableFinder;
 use Symfony\Component\Process\Process;
 use Symfony\Component\Serializer\Normalizer\DateTimeNormalizer;
@@ -19,6 +20,11 @@ class CruditReportGenerator extends AbstractPdfGenerator
     public const OPTION_GROUPS = 'crudit_groups';
 
     public const EXTENSION = '.template.json';
+
+    /** Largest data file given to crudit, and largest document accepted from it, in bytes. */
+    public const MAX_DATA_SIZE = 50 << 20;
+
+    public const MAX_PDF_SIZE = 200 << 20;
 
     /** generate() option: data source of the template (PdfModel::datasource), passed by PdfGenerator. */
     public const OPTION_DATASOURCE = 'crudit_datasource';
@@ -86,11 +92,15 @@ class CruditReportGenerator extends AbstractPdfGenerator
 
             // Without data ("Show the PDF" preview of the admin), crudit renders the template with its testData.
             if (!empty($data)) {
-                $dataFile = $this->tempFile(json_encode($data, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+                $json = json_encode($data, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+                if (strlen($json) > self::MAX_DATA_SIZE) {
+                    throw new \RuntimeException('PDF GENERATOR ERROR: crudit render ' . $name . ': data over ' . (self::MAX_DATA_SIZE >> 20) . ' MB');
+                }
+                $dataFile = $this->tempFile($json);
                 $command[] = $dataFile;
             }
 
-            $process = new Process($command);
+            $process = new Process($command, null, ProcessEnvironment::minimal());
             $process->setTimeout($this->parameterBag->get('lle.pdf.crudit.timeout'));
             $process->run();
 
@@ -98,6 +108,11 @@ class CruditReportGenerator extends AbstractPdfGenerator
                 throw new \RuntimeException(
                     'PDF GENERATOR ERROR: crudit render ' . $name . ': ' . $this->errorMessage($process)
                 );
+            }
+            if (is_file($savePath) && filesize($savePath) > self::MAX_PDF_SIZE) {
+                unlink($savePath);
+
+                throw new \RuntimeException('PDF GENERATOR ERROR: crudit render ' . $name . ': document over ' . (self::MAX_PDF_SIZE >> 20) . ' MB');
             }
         } finally {
             foreach ([$dataFile, $templateFile] as $file) {
@@ -219,7 +234,7 @@ class CruditReportGenerator extends AbstractPdfGenerator
         $file = $this->tempFile($json);
 
         try {
-            $process = new Process([$this->parameterBag->get('lle.pdf.crudit.bin'), 'validate', '-json', $file]);
+            $process = new Process([$this->parameterBag->get('lle.pdf.crudit.bin'), 'validate', '-json', $file], null, ProcessEnvironment::minimal());
             $process->setTimeout(30);
             $process->run();
         } finally {

@@ -36,6 +36,7 @@ class LlePdfGeneratorExtension extends Extension
         $container->setParameter('lle.pdf.path', $config['path']);
         $container->setParameter('lle.pdf.class', $config['class']);
         $container->setParameter('lle.pdf.unoserver', $config['unoserver']);
+        $container->setParameter('lle.pdf.preview_limit', $config['preview_limit']);
 
         // images given by path: the project, and the folders of the configuration (relative to the project)
         $project = (string)$container->getParameter('kernel.project_dir');

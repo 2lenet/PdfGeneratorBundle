@@ -70,6 +70,13 @@ Changes of behavior from the security audit:
   several templates share a code. The form refuses a `code` of more than 50 characters and a `libelle` of more than
   255 (SQL error before).
 
+- **`crudit` and `typst` run with a minimal environment**: only `PATH`, `HOME`, `LANG`/`LC_*`, `TZ`, `TMPDIR`, `XDG_*`
+  and `TYPST_*` are passed on, not the secrets of the application (`DATABASE_URL`, `APP_SECRET`…). If your installation
+  needs another variable for them, tell us. The data given to crudit is limited to 50 MB, the document to 200 MB.
+- **Previews are limited** to 10 per user and per minute (HTTP 429 beyond), counted in `cache.app`:
+  `lle_pdf_generator.preview_limit` (`0` to remove the limit).
+
 ### Configuration
 
-New option `lle_pdf_generator.image_dirs` (default: none): see [Configuration](docs/configuration.md).
+New options `lle_pdf_generator.image_dirs` (default: none) and `lle_pdf_generator.preview_limit` (default: 10): see
+[Configuration](docs/configuration.md).
