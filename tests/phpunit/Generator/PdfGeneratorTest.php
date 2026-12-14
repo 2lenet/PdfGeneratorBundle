@@ -93,7 +93,7 @@ class PdfGeneratorTest extends TestCase
             $this->createMock(ParameterBagInterface::class),
             [],
         );
-        $this->assertInstanceOf(ResetInterface::class, $generator);
+        $this->assertContains(ResetInterface::class, class_implements($generator));
 
         $generator->setCriteria(['client' => 12]);
         $generator->addOption(PdfGenerator::OPTION_EMPTY_NOTFOUND_VALUE, true);

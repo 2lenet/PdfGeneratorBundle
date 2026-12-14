@@ -76,6 +76,11 @@ Changes of behavior from the security audit:
 - **Previews are limited** to 10 per user and per minute (HTTP 429 beyond), counted in `cache.app`:
   `lle_pdf_generator.preview_limit` (`0` to remove the limit).
 
+- **Dependencies**: `ext-zip`, `ext-dom`, `ext-libxml`, `ext-json` and `ext-mbstring` are now required (the checks of
+  the template files and the import need them). `laminas/laminas-escaper`, `laminas/laminas-stdlib` and
+  `symfony/dotenv` are no longer required by the bundle (unused; PhpWord brings the Laminas packages itself): if your
+  application uses them, require them yourself. The bundle conflicts with `2lenet/crudit-bundle` older than 1.20.
+
 ### Configuration
 
 New options `lle_pdf_generator.image_dirs` (default: none) and `lle_pdf_generator.preview_limit` (default: 10): see

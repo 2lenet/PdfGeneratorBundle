@@ -75,7 +75,8 @@ class DataModelTest extends TestCase
 
     public function testExtractConvertsValues(): void
     {
-        $png = tempnam(sys_get_temp_dir(), 'png');
+        $png = (string)tempnam(sys_get_temp_dir(), 'png');
+        rename($png, $png .= '.png'); // the resolver wants an image extension
         imagepng(imagecreatetruecolor(1, 1), $png);
         $parameters = [
             ['name' => 'n', 'type' => 'number'], ['name' => 'i', 'type' => 'integer'], ['name' => 'b', 'type' => 'boolean'],

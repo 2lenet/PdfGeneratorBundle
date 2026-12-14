@@ -21,6 +21,7 @@ use Symfony\Contracts\Service\ResetInterface;
  * for a user is not applied to the next one.
  */
 class PdfGenerator implements ResetInterface
+{
     public const OPTION_EMPTY_NOTFOUND_VALUE = 'oenv';
 
     private array $generators = [];

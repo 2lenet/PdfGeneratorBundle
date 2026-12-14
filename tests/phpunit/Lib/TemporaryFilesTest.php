@@ -18,7 +18,11 @@ use Symfony\Component\HttpKernel\KernelInterface;
 /** The generation leaves nothing in the temporary folder (the PDF are documents of the application). */
 class TemporaryFilesTest extends TestCase
 {
-    /** @return list<string> */
+    /**
+     * @phpstan-impure the content of the temporary folder changes between two calls
+     *
+     * @return array<int, string>
+     */
     private static function tmp(): array
     {
         return glob(sys_get_temp_dir() . '/tmp*') ?: [];
@@ -119,7 +123,7 @@ class TemporaryFilesTest extends TestCase
             {
             }
 
-            public function findOneBy(array $criteria, ?array $orderBy = null): ?object
+            public function findOneBy(array $criteria, ?array $orderBy = null): object // @phpstan-ignore impureMethod.pure
             {
                 return $this->model;
             }

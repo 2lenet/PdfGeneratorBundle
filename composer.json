@@ -8,15 +8,17 @@
     "license": "MIT",
     "require": {
         "php": "^8.4",
+        "ext-dom": "*",
+        "ext-json": "*",
+        "ext-libxml": "*",
+        "ext-mbstring": "*",
+        "ext-zip": "*",
         "alexanderpavlov/pdfmerger": "^1.0",
         "doctrine/doctrine-bundle": "^2.10 || ^3.0",
         "doctrine/orm": "^2.10 || ^3.0",
-        "laminas/laminas-escaper": "^2.11",
-        "laminas/laminas-stdlib": "^3.15",
         "phpoffice/phpword": "^0.18",
         "setasign/fpdf": "1.8.4",
         "setasign/fpdi": "^2.3.6",
-        "symfony/dotenv": "^7.0 || ^8.0",
         "symfony/framework-bundle": "^7.0 || ^8.0",
         "symfony/http-client-contracts": "^v3.4.0",
         "symfony/http-foundation": "^7.0 || ^8.0",
@@ -32,10 +34,13 @@
         "vich/uploader-bundle": "^1.19 || ^2.0"
     },
     "suggest": {
-        "ext-zip": "Export and import of the templates (zip archive)",
+        "ext-gd": "Images of the Word templates and of the PDF drawings",
         "2lenet/crudit-bundle": "Admin screen of the PDF templates, added automatically",
         "2lenet/credential-bundle": "Roles of the templates registered by lle:credential:warmup",
         "phpstan/phpdoc-parser": "crudit_report data sources: item type of a list (@var list<Class>, iterable<Class>)"
+    },
+    "conflict": {
+        "2lenet/crudit-bundle": "<1.20"
     },
     "autoload": {
         "psr-4": {
