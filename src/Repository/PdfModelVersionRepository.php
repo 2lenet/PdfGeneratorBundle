@@ -78,6 +78,27 @@ class PdfModelVersionRepository extends EntityRepository
     }
 
     /**
+     * Stored copies and numbers of the versions of a template, read without loading the entities (they are deleted by
+     * deleteModel(), which does not go through the entity manager).
+     *
+     * @return list<array{storedName: string|null, number: int}>
+     */
+    public function copiesOf(int $modelId, string $modelCode): array
+    {
+        /** @var list<array{storedName: string|null, number: int}> $rows */
+        $rows = $this->createQueryBuilder('version')
+            ->select('version.storedName AS storedName', 'version.number AS number')
+            ->where('version.modelId = :modelId')
+            ->andWhere('version.modelCode = :modelCode')
+            ->setParameter('modelId', $modelId)
+            ->setParameter('modelCode', $modelCode)
+            ->getQuery()
+            ->getArrayResult();
+
+        return $rows;
+    }
+
+    /**
      * The template is deleted: its versions go with it. One DELETE query, no flush of the entity manager (called by a
      * postFlush listener: see VersionPurger).
      */

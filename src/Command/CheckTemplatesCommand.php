@@ -4,6 +4,7 @@ namespace Lle\PdfGeneratorBundle\Command;
 
 use Lle\PdfGeneratorBundle\Entity\PdfModelInterface;
 use Lle\PdfGeneratorBundle\Generator\PdfGenerator;
+use Lle\PdfGeneratorBundle\Generator\TcpdfGenerator;
 use Lle\PdfGeneratorBundle\Library\ModelFileChecker;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -35,7 +36,8 @@ final class CheckTemplatesCommand extends Command
         $problems = [];
         /** @var PdfModelInterface $model */
         foreach ($this->pdfGenerator->getRepository()->findAll() as $model) {
-            foreach (PdfGenerator::paths((string)$model->getPath()) as $resource) {
+            $types = explode(',', (string)$model->getType());
+            foreach (PdfGenerator::paths((string)$model->getPath()) as $k => $resource) {
                 if (!PdfGenerator::isRelativePath($resource)) {
                     $problems[] = [$model->getCode(), $resource, 'path outside the templates folder'];
 
@@ -47,6 +49,12 @@ final class CheckTemplatesCommand extends Command
                     $file .= '.docx';
                 }
                 if (!is_file($file)) {
+                    // the resource of a tcpdf template is a class name; any other type reads a file
+                    $type = trim($types[$k] ?? $types[0]) ?: $this->pdfGenerator->getDefaultGenerator();
+                    if ($type !== TcpdfGenerator::getName()) {
+                        $problems[] = [$model->getCode(), $resource, 'file missing'];
+                    }
+
                     continue;
                 }
 

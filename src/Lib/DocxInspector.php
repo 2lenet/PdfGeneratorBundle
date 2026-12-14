@@ -42,7 +42,7 @@ final class DocxInspector
     {
         // a batch generates many documents from one template: a file is inspected once. The key is the content (a
         // date and a size are not enough: a file replaced within the same second keeps both)
-        $hash = @md5_file($file);
+        $hash = @hash_file('sha256', $file); // not MD5: two different files can be made with the same
         $key = $hash === false ? null : $hash;
         if ($key !== null && isset(self::$inspected[$key])) {
             return self::$inspected[$key];

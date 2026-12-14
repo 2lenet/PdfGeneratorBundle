@@ -29,15 +29,16 @@ class CheckTemplatesCommandTest extends TestCase
     }
 
     /** @param array<string, string> $models code => path */
-    private function check(array $models): CommandTester
+    private function check(array $models, array $types = []): CommandTester
     {
         $list = [];
         foreach ($models as $code => $path) {
-            $list[] = (new PdfModel())->setCode($code)->setLibelle($code)->setPath($path);
+            $list[] = (new PdfModel())->setCode($code)->setLibelle($code)->setPath($path)->setType($types[$code] ?? null);
         }
         $repository = $this->createMock(ObjectRepository::class);
         $repository->method('findAll')->willReturn($list);
         $generator = $this->createMock(PdfGenerator::class);
+        $generator->method('getDefaultGenerator')->willReturn('word_to_pdf');
         $generator->method('getPath')->willReturn($this->dir);
         $generator->method('getRepository')->willReturn($repository);
 
@@ -52,7 +53,7 @@ class CheckTemplatesCommandTest extends TestCase
         file_put_contents($this->dir . 'bl.docx', DocxFactory::bytes());
 
         // "bl" without extension is found, a tcpdf class name is not a file
-        $tester = $this->check(['BL' => 'bl', 'TC' => 'App\\Pdf\\Letter']);
+        $tester = $this->check(['BL' => 'bl', 'TC' => 'App\\Pdf\\Letter'], ['TC' => 'tcpdf']);
 
         $this->assertSame(0, $tester->getStatusCode());
         $this->assertStringContainsString('1 file(s) checked', $tester->getDisplay());
@@ -63,13 +64,14 @@ class CheckTemplatesCommandTest extends TestCase
         file_put_contents($this->dir . 'ok.docx', DocxFactory::bytes());
         file_put_contents($this->dir . 'bad.docx', DocxFactory::bytes('', ['word/_rels/document.xml.rels' => DocxFactory::relation('image', 'http://example.com/a.png')]));
 
-        $tester = $this->check(['OK' => 'ok.docx', 'BAD' => 'bad.docx', 'OUT' => '../etc/passwd']);
+        $tester = $this->check(['OK' => 'ok.docx', 'BAD' => 'bad.docx', 'OUT' => '../etc/passwd', 'GONE' => 'gone.docx']);
 
         $this->assertSame(1, $tester->getStatusCode());
         $display = $tester->getDisplay();
         $this->assertStringContainsString('external reference refused', $display);
         $this->assertStringContainsString('BAD', $display);
         $this->assertStringContainsString('outside the templates folder', $display);
-        $this->assertStringContainsString('2 problem(s) in 2 file(s)', preg_replace('/\s+/', ' ', $display) ?? '');
+        $this->assertStringContainsString('file missing', $display);
+        $this->assertStringContainsString('3 problem(s) in 2 file(s)', preg_replace('/\s+/', ' ', $display) ?? '');
     }
 }

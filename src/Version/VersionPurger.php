@@ -27,7 +27,7 @@ class VersionPurger
     {
         /** @var PdfModelVersionRepository $repository */
         $repository = $em->getRepository(PdfModelVersion::class);
-        $versions = $repository->findBy(['modelId' => $modelId, 'modelCode' => $modelCode]);
+        $versions = $repository->copiesOf($modelId, $modelCode);
 
         // no flush: purge() runs in a postFlush listener, where the ORM does not support a new flush (it would call
         // the postFlush listeners again, this one included). The rows are deleted by one query, like the recorder inserts.
@@ -37,12 +37,12 @@ class VersionPurger
 
         foreach ($versions as $version) {
             try {
-                $file = $this->storage->path((string)$version->getStoredName());
+                $file = $this->storage->path((string)$version['storedName']);
                 if (is_file($file)) {
                     unlink($file);
                 }
             } catch (\Throwable $e) {
-                $this->logger?->warning('PDF template ' . $modelCode . ': copy of the version ' . $version->getNumber() . ' not deleted: ' . $e->getMessage());
+                $this->logger?->warning('PDF template ' . $modelCode . ': copy of the version ' . $version['number'] . ' not deleted: ' . $e->getMessage());
             }
         }
 

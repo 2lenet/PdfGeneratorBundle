@@ -43,7 +43,7 @@ class LlePdfGeneratorExtension extends Extension
         $project = (string)$container->getParameter('kernel.project_dir');
         $container->setParameter('lle.pdf.image_roots', [
             $project,
-            str_starts_with($config['path'], '/') ? $config['path'] : $project . '/' . $config['path'],
+            $project . '/' . $config['path'], // same rule as PdfGenerator::getPath()
             ...array_map(fn (string $dir): string => str_starts_with($dir, '/') ? $dir : $project . '/' . $dir, $config['image_dirs']),
         ]);
         $container->setParameter('lle.pdf.crudit.enabled', $config['crudit']['enabled']);
