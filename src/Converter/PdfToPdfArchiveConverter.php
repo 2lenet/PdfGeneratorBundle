@@ -3,6 +3,7 @@
 namespace Lle\PdfGeneratorBundle\Converter;
 
 use Lle\PdfGeneratorBundle\Lib\PdfArchive;
+use Lle\PdfGeneratorBundle\Lib\TemporaryFile;
 use setasign\Fpdi\PdfParser\StreamReader;
 use Twig\Environment;
 
@@ -15,7 +16,8 @@ class PdfToPdfArchiveConverter
     }
 
     /**
-     * Convert a PDF to PDF/A-3B compliant with ZUGFeRD standards
+     * Convert a PDF to PDF/A-3B compliant with ZUGFeRD standards.
+     * Returns the path of the PDF in the temporary folder: the caller deletes it once used.
      */
     public function convertToZugferdPdf(string $invoicePdf, string $zugferdXml, array $metadata): string
     {
@@ -49,9 +51,15 @@ class PdfToPdfArchiveConverter
         );
 
         // PDF generation
-        $tmpFile = tempnam(sys_get_temp_dir(), 'tmp') . '.pdf';
+        $tmpFile = TemporaryFile::create();
 
-        $zugferdPdf->Output($tmpFile, 'F');
+        try {
+            $zugferdPdf->Output($tmpFile, 'F');
+        } catch (\Throwable $e) {
+            @unlink($tmpFile);
+
+            throw $e;
+        }
 
         return $tmpFile;
     }

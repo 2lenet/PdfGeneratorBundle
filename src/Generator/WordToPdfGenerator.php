@@ -64,16 +64,23 @@ class WordToPdfGenerator extends AbstractPdfGenerator
         $templateProcessor = new TemplateProcessor($source);
 
         $tmpFile = tempnam(sys_get_temp_dir(), 'tmp');
-        $this->compile($params, $templateProcessor, $options);
-        $templateProcessor->saveAs($tmpFile);
+        if ($tmpFile === false) {
+            throw new \RuntimeException('Cannot create a temporary file');
+        }
 
-        $response = $this->httpClient->request(
-            'POST',
-            $this->parameterBag->get('lle.pdf.unoserver'),
-            ['body' => file_get_contents($tmpFile)]
-        );
-        file_put_contents($savePath, $response->getContent());
-        unlink($tmpFile);
+        try {
+            $this->compile($params, $templateProcessor, $options);
+            $templateProcessor->saveAs($tmpFile);
+
+            $response = $this->httpClient->request(
+                'POST',
+                $this->parameterBag->get('lle.pdf.unoserver'),
+                ['body' => file_get_contents($tmpFile)]
+            );
+            file_put_contents($savePath, $response->getContent());
+        } finally {
+            @unlink($tmpFile);
+        }
     }
 
     public function getVariables(string $source): array

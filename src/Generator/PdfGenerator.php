@@ -7,6 +7,7 @@ use Doctrine\Persistence\ObjectRepository;
 use Lle\PdfGeneratorBundle\Entity\PdfModelInterface;
 use Lle\PdfGeneratorBundle\Exception\ModelNotFoundException;
 use Lle\PdfGeneratorBundle\Lib\PdfMerger;
+use Lle\PdfGeneratorBundle\Lib\TemporaryFile;
 use Lle\PdfGeneratorBundle\Lib\Signature;
 use setasign\Fpdi\Tcpdf\Fpdi;
 use Symfony\Component\DependencyInjection\ParameterBag\ParameterBagInterface;
@@ -65,30 +66,39 @@ class PdfGenerator
             }
         }
 
-        foreach ($parameters as $parameter) {
-            foreach ($ressources as $k => $ressource) {
-                // Instanciate the generator type from model type
-                $types = explode(',', $model->getType());
+        try {
+            foreach ($parameters as $parameter) {
+                foreach ($ressources as $k => $ressource) {
+                    // Instanciate the generator type from model type
+                    $types = explode(',', $model->getType());
 
-                if (isset($this->generators[$types[$k] ?? $types[0]])) {
-                    $generator = $this->generators[$types[$k] ?? $types[0]];
-                } elseif (($types[$k] ?? $types[0]) === CruditReportGenerator::getName()) {
-                    // not the default generator: it would fail on a .template.json with an unrelated error
-                    throw new \RuntimeException(
-                        'PDF GENERATOR ERROR: ' . $model->getCode() . ' is a crudit_report template, which is disabled (lle_pdf_generator.crudit.enabled)'
-                    );
-                } else {
-                    /** @var PdfGeneratorInterface $generator */
-                    $generator = $this->generators[$this->getDefaultgenerator()];
+                    if (isset($this->generators[$types[$k] ?? $types[0]])) {
+                        $generator = $this->generators[$types[$k] ?? $types[0]];
+                    } elseif (($types[$k] ?? $types[0]) === CruditReportGenerator::getName()) {
+                        // not the default generator: it would fail on a .template.json with an unrelated error
+                        throw new \RuntimeException(
+                            'PDF GENERATOR ERROR: ' . $model->getCode() . ' is a crudit_report template, which is disabled (lle_pdf_generator.crudit.enabled)'
+                        );
+                    } else {
+                        /** @var PdfGeneratorInterface $generator */
+                        $generator = $this->generators[$this->getDefaultgenerator()];
+                    }
+
+                    $generator->setPdfPath($this->getPath());
+                    // deleted with the merger, whether the generation succeeds or not
+                    $tmpFile = TemporaryFile::create();
+                    $pdf->track($tmpFile);
+                    $r = $generator->getRessource($ressource);
+                    $generator->generate($r, $parameter, $tmpFile, $options);
+
+                    $pdf->addPDF($tmpFile, "all");
                 }
-
-                $generator->setPdfPath($this->getPath());
-                $tmpFile = tempnam(sys_get_temp_dir(), 'tmp') . '.pdf';
-                $r = $generator->getRessource($ressource);
-                $generator->generate($r, $parameter, $tmpFile, $options);
-
-                $pdf->addPDF($tmpFile, "all");
             }
+        } catch (\Throwable $e) {
+            // the exception keeps a reference to the merger: delete the intermediate files now
+            $pdf->cleanup();
+
+            throw $e;
         }
 
         return $pdf;
@@ -195,6 +205,7 @@ class PdfGenerator
         return $this->getPdfToResponse($this->generate($code, $parameters), $signatures);
     }
 
+    /** Path of the PDF in the temporary folder: the caller deletes it once used. */
     public function generatePath(string $code, iterable $parameters = [], ?array $signatures = []): string
     {
         return $this->getPdfToPath($this->generate($code, $parameters), $signatures);
@@ -207,13 +218,21 @@ class PdfGenerator
 
     private function getPdfToPath(PDFMerger $pdf, ?array $signatures = []): string
     {
-        $tmpFile = tempnam(sys_get_temp_dir(), 'tmp') . '.pdf';
+        $tmpFile = TemporaryFile::create();
 
-        if (count($signatures)) {
-            $pdf = $this->signes($pdf, $signatures);
-            $pdf->Output($tmpFile, 'F');
-        } else {
-            $pdf->merge('file', $tmpFile);
+        try {
+            if (count($signatures)) {
+                $this->signes($pdf, $signatures)->Output($tmpFile, 'F');
+            } else {
+                $pdf->merge('file', $tmpFile);
+            }
+        } catch (\Throwable $e) {
+            @unlink($tmpFile);
+
+            throw $e;
+        } finally {
+            // the intermediate PDFs are merged in $tmpFile: they are not needed any more
+            $pdf->cleanup();
         }
 
         return $tmpFile;
