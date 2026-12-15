@@ -22,4 +22,6 @@ parameters:
         # TCPDF is deprecated upstream (tecnickcom/tc-lib-pdf): migration to plan separately
         -
             message: '#TCPDF is deprecated#'
-            path: ../src
+            paths:
+                - ../src
+                - ../tests

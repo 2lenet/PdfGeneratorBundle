@@ -71,24 +71,9 @@ class TemplateLibrary
      */
     public function store(string $dir, string $file, string $originalName, bool $overwrite = false): string
     {
+        $this->check($file, $originalName);
         $extension = strtolower(pathinfo($originalName, PATHINFO_EXTENSION));
-        $kind = self::EXTENSIONS[$extension] ?? null;
-
-        if ($kind === null) {
-            throw new \InvalidArgumentException(
-                $originalName . ': extension refused (' . implode(', ', array_keys(self::EXTENSIONS)) . ')'
-            );
-        }
-        if (filesize($file) > self::MAX_SIZE) {
-            throw new \InvalidArgumentException(
-                $originalName . ': file too big (' . (self::MAX_SIZE >> 20) . ' MB max)'
-            );
-        }
-        if (!$this->matchesExtension($file, $extension)) {
-            throw new \InvalidArgumentException(
-                $originalName . ': the content does not match the extension ' . $extension
-            );
-        }
+        $kind = self::EXTENSIONS[$extension];
 
         $base = pathinfo($originalName, PATHINFO_FILENAME);
         // accents removed (é → e); without intl, non-ASCII characters become dashes
@@ -127,6 +112,36 @@ class TemplateLibrary
         rename($tmp, $path) ?: throw new \RuntimeException('Cannot write ' . $uri . ' in the library');
 
         return $uri;
+    }
+
+    /**
+     * Whether a file can be in the library: extension of the list, size, content that matches the extension. The
+     * upload and the import of an archive apply the same rules.
+     *
+     * @param string $file file to check
+     * @param string $name name to show in the messages, whose extension is checked
+     *
+     * @throws \InvalidArgumentException extension refused, file too big or content that does not match
+     */
+    public function check(string $file, string $name): void
+    {
+        $extension = strtolower(pathinfo($name, PATHINFO_EXTENSION));
+
+        if (!isset(self::EXTENSIONS[$extension])) {
+            throw new \InvalidArgumentException(
+                $name . ': extension refused (' . implode(', ', array_keys(self::EXTENSIONS)) . ')'
+            );
+        }
+        if (filesize($file) > self::MAX_SIZE) {
+            throw new \InvalidArgumentException(
+                $name . ': file too big (' . (self::MAX_SIZE >> 20) . ' MB max)'
+            );
+        }
+        if (!$this->matchesExtension($file, $extension)) {
+            throw new \InvalidArgumentException(
+                $name . ': the content does not match the extension ' . $extension
+            );
+        }
     }
 
     /** The content must match the extension: readable image, or TrueType / OpenType font signature. */

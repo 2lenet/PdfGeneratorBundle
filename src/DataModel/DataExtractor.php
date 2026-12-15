@@ -2,6 +2,7 @@
 
 namespace Lle\PdfGeneratorBundle\DataModel;
 
+use Lle\PdfGeneratorBundle\Lib\ImagePathResolver;
 use Symfony\Component\PropertyAccess\PropertyAccess;
 use Symfony\Component\PropertyAccess\PropertyAccessorInterface;
 
@@ -19,8 +20,9 @@ class DataExtractor
 
     private PropertyAccessorInterface $accessor;
 
-    public function __construct()
-    {
+    public function __construct(
+        protected ImagePathResolver $images = new ImagePathResolver(),
+    ) {
         $this->accessor = PropertyAccess::createPropertyAccessorBuilder()->getPropertyAccessor();
     }
 
@@ -119,13 +121,17 @@ class DataExtractor
         return null;
     }
 
-    /** Data URIs and URLs are kept; an image file path is converted to a data URI. */
+    /**
+     * Data URIs and URLs are kept; an image file path is converted to a data URI, if the file is an image of an
+     * allowed folder (ImagePathResolver): otherwise null.
+     */
     private function image(string $value): ?string
     {
         if (str_starts_with($value, 'data:') || preg_match('#^https?://#i', $value)) {
             return $value;
         }
-        if (!is_file($value) || !is_readable($value)) {
+        $value = $this->images->resolve($value, [...ImagePathResolver::EXTENSIONS, 'svg']);
+        if ($value === null || !is_readable($value)) {
             return null;
         }
 

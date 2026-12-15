@@ -2,6 +2,8 @@
 
 namespace Lle\PdfGeneratorBundle\Generator;
 
+use Lle\PdfGeneratorBundle\Lib\DocxInspector;
+use Lle\PdfGeneratorBundle\Lib\ImagePathResolver;
 use Lle\PdfGeneratorBundle\Lib\PdfIterable;
 use Lle\PdfGeneratorBundle\Exception\ModelNotFoundException;
 use PhpOffice\PhpWord\Element\AbstractElement;
@@ -14,10 +16,14 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 class WordToPdfGenerator extends AbstractPdfGenerator
 {
+    /** Largest PDF accepted from the conversion service, in bytes. */
+    public const MAX_PDF_SIZE = 200 << 20;
+
     public function __construct(
         private PropertyAccessorInterface $propertyAccess,
         private HttpClientInterface $httpClient,
         private ParameterBagInterface $parameterBag,
+        private ImagePathResolver $images,
     ) {
     }
 
@@ -50,10 +56,14 @@ class WordToPdfGenerator extends AbstractPdfGenerator
                     $this->setVar($templateProcessor, $variable, $params, ($var) ? $root . '.' . $var : $root, $img);
                 }
             } catch (\Exception $e) {
-                if (isset($options[PdfGenerator::OPTION_EMPTY_NOTFOUND_VALUE]) && $options[PdfGenerator::OPTION_EMPTY_NOTFOUND_VALUE]) {
-                    $templateProcessor->setValue($variable, $params[$variable] ?? '');
+                // the variable cannot be read: its name stays, or nothing (option), unless the data has this key
+                $default = !empty($options[PdfGenerator::OPTION_EMPTY_NOTFOUND_VALUE]) ? '' : $variable;
+                $value = $params[$variable] ?? null;
+                if ($this->isText($value) && $value !== null) {
+                    $this->setText($templateProcessor, $variable, $value);
                 } else {
-                    $templateProcessor->setValue($variable, $params[$variable] ?? $variable);
+                    // the name of the variable comes from the document: already in the form of the XML
+                    $templateProcessor->setValue($variable, $default);
                 }
             }
         }
@@ -61,19 +71,46 @@ class WordToPdfGenerator extends AbstractPdfGenerator
 
     private function wordToPdf(string $source, iterable $params, string $savePath, array $options): void
     {
+        // the template, which a user may have sent, must not make LibreOffice read a file or call an address
+        $references = DocxInspector::externalReferences($source);
+        if ($references !== []) {
+            throw new \RuntimeException('PDF GENERATOR ERROR: ' . basename($source) . ': external reference refused (' . implode('; ', $references) . ')');
+        }
+
         $templateProcessor = new TemplateProcessor($source);
 
         $tmpFile = tempnam(sys_get_temp_dir(), 'tmp');
-        $this->compile($params, $templateProcessor, $options);
-        $templateProcessor->saveAs($tmpFile);
+        if ($tmpFile === false) {
+            throw new \RuntimeException('Cannot create a temporary file');
+        }
 
-        $response = $this->httpClient->request(
-            'POST',
-            $this->parameterBag->get('lle.pdf.unoserver'),
-            ['body' => file_get_contents($tmpFile)]
-        );
-        file_put_contents($savePath, $response->getContent());
-        unlink($tmpFile);
+        try {
+            $this->compile($params, $templateProcessor, $options);
+            $templateProcessor->saveAs($tmpFile);
+
+            $response = $this->httpClient->request(
+                'POST',
+                $this->parameterBag->get('lle.pdf.unoserver'),
+                [
+                    'body' => file_get_contents($tmpFile),
+                    'timeout' => 60,
+                    'max_duration' => 300,
+                    // a service that answers more than a document is cut
+                    'on_progress' => static function (int $downloaded): void {
+                        if ($downloaded > self::MAX_PDF_SIZE) {
+                            throw new \RuntimeException('PDF GENERATOR ERROR: the conversion service answers more than ' . (self::MAX_PDF_SIZE >> 20) . ' MB');
+                        }
+                    },
+                ]
+            );
+            $pdf = $response->getContent();
+            if (!str_starts_with($pdf, '%PDF-')) {
+                throw new \RuntimeException('PDF GENERATOR ERROR: the conversion service did not answer a PDF');
+            }
+            file_put_contents($savePath, $pdf);
+        } finally {
+            @unlink($tmpFile);
+        }
     }
 
     public function getVariables(string $source): array
@@ -128,11 +165,12 @@ class WordToPdfGenerator extends AbstractPdfGenerator
     {
         $value = (string)$this->propertyAccess->getValue($root, $var);
 
-        if (substr($value, 0, 1) === '/') {
-            $img = ['path' => $value];
-        } else {
-            $img = ['path' => $this->pdfPath . $value];
+        // relative: in the templates folder; absolute: in the project or lle_pdf_generator.image_dirs
+        $path = $this->images->resolve($value, [...ImagePathResolver::EXTENSIONS, 'bmp', 'tif', 'tiff'], $this->pdfPath);
+        if ($path === null) {
+            throw new \InvalidArgumentException('Image refused: not an image file of the templates folder, the project or lle_pdf_generator.image_dirs');
         }
+        $img = ['path' => $path];
 
         if (isset($match[2])) {
             $img['width'] = $match[3];
@@ -175,18 +213,38 @@ class WordToPdfGenerator extends AbstractPdfGenerator
             if ($value instanceof AbstractElement) {
                 $templateProcessor->setComplexBlock($variable, $value);
             } else {
-                if (Settings::isOutputEscapingEnabled()) {
-                    //Disabled to allow raw XML tags without double escpaing
-                    Settings::setOutputEscapingEnabled(false);
-                    $value1 = str_replace("\n", '</w:t><w:br/><w:t>', htmlspecialchars($value));
-                    $templateProcessor->setValue($variable, $value1);
-                    //Re-enable escaping so other values remain properly escaped
-                    Settings::setOutputEscapingEnabled(true);
-                } else {
-                    $value1 = str_replace("\n", '</w:t><w:br/><w:t>', htmlspecialchars($value));
-                    $templateProcessor->setValue($variable, $value1);
-                }
+                $this->setText($templateProcessor, $variable, $value);
             }
+        }
+    }
+
+    /** Whether a value can be written in the document as a text. */
+    private function isText(mixed $value): bool
+    {
+        return $value === null || is_scalar($value) || $value instanceof \Stringable;
+    }
+
+    /**
+     * Writes a text in the document: the characters of XML are escaped, a line break becomes a Word line break. The
+     * escaping of PhpWord is off for the call, as the tags of the line break must not be escaped: its state is put back
+     * even if the call fails (the setting is shared by the whole process).
+     *
+     * @throws \InvalidArgumentException the value is not a text (array, object)
+     */
+    private function setText(TemplateProcessor $templateProcessor, string $variable, mixed $value): void
+    {
+        if (!$this->isText($value)) {
+            throw new \InvalidArgumentException('Variable ' . $variable . ': ' . get_debug_type($value) . ' cannot be written as a text');
+        }
+
+        $text = str_replace("\n", '</w:t><w:br/><w:t>', htmlspecialchars((string)$value));
+
+        $escaping = Settings::isOutputEscapingEnabled();
+        Settings::setOutputEscapingEnabled(false);
+        try {
+            $templateProcessor->setValue($variable, $text);
+        } finally {
+            Settings::setOutputEscapingEnabled($escaping);
         }
     }
 

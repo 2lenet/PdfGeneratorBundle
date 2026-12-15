@@ -57,6 +57,10 @@ services:
         image: registry.2le.net/2le/2le:unoserver
 ```
 
+Isolate this service: no volume shared with the application, and no access to the internal network or the Internet
+unless the templates need it. The templates are Word documents sent by users: see
+[Safety](word-to-pdf.md#safety).
+
 ### `crudit_report`: crudit and Typst
 
 Optional: the `crudit_report` type is disabled until `crudit.enabled` is `true`. The bundle manages the templates,

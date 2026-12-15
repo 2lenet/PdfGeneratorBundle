@@ -13,6 +13,19 @@ return $pdfGenerator->generateResponse('HELLO', [['name' => $user->getName()]]);
 return $pdfGenerator->generateByRessourceResponse(WordToPdfGenerator::getName(), 'hello.docx', [['name' => 'Ada']]);
 ```
 
+## Safety
+
+A `.docx` sent in the admin screen, or brought by an import, is checked: it must be a Word document of 20 MB at most,
+**without external reference**, because LibreOffice would read the file or call the address when converting it:
+linked image or object (`TargetMode="External"`), sub-document, fields `INCLUDETEXT`, `INCLUDEPICTURE`, `LINK`,
+`IMPORT`, `DDE`, `DDEAUTO`, `DATABASE`, embedded chunk (`altChunk`). The images of a template must be in the file
+(inserted, not linked). Hyperlinks are allowed. The same check runs before each conversion, so a template that was
+put on the disk by another way is refused too, with the references found in the error.
+
+This check is a safety net. The unoserver service should not be able to reach the network (except what it needs) nor
+the files of the application: no volume shared with the application, no access to the internal network.
+The service answer is limited (60 s without data, 300 s in all, 200 MB) and must be a PDF.
+
 ## Variables
 
 A variable is read in the data set with the Symfony PropertyAccessor; its first part is the key of the data set:
@@ -33,6 +46,11 @@ ${eleve.etablissement[nom]}  → $propertyAccessor->getValue($data, '[eleve].eta
 $pdfGenerator->generateResponse('HELLO', [['logo' => 'logo.png']]);   // data/pdfmodel/logo.png
 $pdfGenerator->generateResponse('HELLO', [['logo' => '/var/www/logo.png']]); // absolute path
 ```
+
+The path must name an image file (png, jpg, jpeg, gif, bmp, tif, tiff, webp) in the templates folder, in the project, or in
+a folder of `lle_pdf_generator.image_dirs` (see [Configuration](configuration.md)); a URL, a stream wrapper (`file://`,
+`phar://`…) or a file outside these folders is refused (the variable is not replaced). The path is resolved first
+(`..` and symbolic links), so a link to another folder does not widen the access.
 
 ## Lists
 

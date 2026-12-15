@@ -85,3 +85,9 @@ To select the templates by more than their code (a template per tenant, for exam
 ```php
 $pdfGenerator->setCriteria(['tenant' => $tenant]);
 ```
+
+## Long-running processes
+
+The options and criteria are kept by the service until the next call. In a long-running process (FrankenPHP worker,
+RoadRunner, Swoole), `PdfGenerator` is reset between two requests (`kernel.reset`): set them again at each request, not
+once at boot, or a criterion set for a user would be applied to the next one.

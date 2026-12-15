@@ -2,13 +2,23 @@
 
 namespace Lle\PdfGeneratorBundle\Lib;
 
+/**
+ * Lines of a table of a Word template (cloned rows). Any iterable is accepted (array, generator, Doctrine collection);
+ * it is read once, in the order of its values, whatever its keys: a null value is an element like another.
+ *
+ * @implements \Iterator<int, mixed>
+ */
 class PdfIterable implements \Iterator, \Countable
 {
-    private int $position;
+    private int $position = 0;
 
-    public function __construct(private iterable $data)
+    /** @var list<mixed> */
+    private array $data;
+
+    /** @param iterable<mixed> $data */
+    public function __construct(iterable $data)
     {
-        $this->position = 0;
+        $this->data = array_values(is_array($data) ? $data : iterator_to_array($data, false));
     }
 
     public function rewind(): void
@@ -18,10 +28,10 @@ class PdfIterable implements \Iterator, \Countable
 
     public function current(): mixed
     {
-        return $this->data[$this->position];
+        return $this->data[$this->position] ?? null;
     }
 
-    public function key(): mixed
+    public function key(): int
     {
         return $this->position;
     }
@@ -33,7 +43,7 @@ class PdfIterable implements \Iterator, \Countable
 
     public function valid(): bool
     {
-        return isset($this->data[$this->position]);
+        return $this->position < count($this->data);
     }
 
     public function count(): int

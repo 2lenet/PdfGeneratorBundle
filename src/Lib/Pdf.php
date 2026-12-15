@@ -116,6 +116,11 @@ abstract class Pdf extends Fpdi
         return ['R' => $red, 'G' => $green, 'B' => $blue];
     }
 
+    /**
+     * The file is read as it is given (and by Imagick with the "crop" option): URLs are refused, but not the folders nor
+     * the extensions. The path must come from the code of the PDF, never from user data (for the images of the data of
+     * a document, see ImagePathResolver).
+     */
     protected function drawImage(
         string $file,
         float $x = 0,
@@ -134,60 +139,71 @@ abstract class Pdf extends Fpdi
         $resize = 0;
         $dpi = 300;
 
-        if ($file && @fopen($file, 'r')) {
+        // a local image file only: no URL nor stream wrapper, and the resolved path is the one given to Imagick
+        $real = $file !== '' && !str_contains($file, "\0") && !preg_match('#^[a-z][a-z0-9+.\-]*:#i', $file) ? realpath($file) : false;
+        if ($real !== false && is_file($real) && is_readable($real)) {
+            $file = $real;
             $size = @getimagesize($file);
 
-            if ($size) {
-                $width = ($width) ?: $size[0];
-                $height = ($height) ?: $size[1];
+            $temporary = null;
+            try {
+                if ($size) {
+                    $width = ($width) ?: $size[0];
+                    $height = ($height) ?: $size[1];
 
-                if (!$crop) {
-                    $size = $this->redimenssion($size[0], $size[1], $width, $height);
+                    if (!$crop) {
+                        $size = $this->redimenssion($size[0], $size[1], $width, $height);
 
-                    $w = $size[0];
-                    $h = $size[1];
+                        $w = $size[0];
+                        $h = $size[1];
 
-                    if ($center) {
-                        $x += $width / 2 - $w / 2;
-                        $y += $height / 2 - $h / 2;
+                        if ($center) {
+                            $x += $width / 2 - $w / 2;
+                            $y += $height / 2 - $h / 2;
+                        }
+                    } else {
+                        $w = $width;
+                        $h = $height;
+
+                        // temporary image, deleted once drawn (TCPDF reads it in Image())
+                        $target = $temporary = TemporaryFile::create('png');
+
+                        $size = getimagesize($file);
+
+                        $i = new \Imagick($file);
+                        $i->cropThumbnailImage((int)($width * 72 / 25.4), (int)($height * 72 / 25.4));
+
+                        if ($round) {
+                            $background = new \Imagick();
+                            $background->newImage($size[0], $size[1], new \ImagickPixel('white'));
+
+                            $i->roundCornersImage(500, 500);
+                            $i->compositeImage($background, \imagick::COMPOSITE_DSTATOP, 0, 0);
+                        }
+
+                        $i->writeImage($target);
+
+                        $file = $target;
                     }
-                } else {
-                    $w = $width;
-                    $h = $height;
 
-                    $target = __DIR__ . '/../../../../web/media/pdf/' . md5($file);
-
-                    $size = getimagesize($file);
-
-                    $i = new \Imagick($file);
-                    $i->cropThumbnailImage((int)($width * 72 / 25.4), (int)($height * 72 / 25.4));
-
-                    if ($round) {
-                        $background = new \Imagick();
-                        $background->newImage($size[0], $size[1], new \ImagickPixel('white'));
-
-                        $i->roundCornersImage(500, 500);
-                        $i->compositeImage($background, \imagick::COMPOSITE_DSTATOP, 0, 0);
-                    }
-
-                    $i->writeImage($target);
-
-                    $file = $target;
+                    $this->Image(
+                        $file,
+                        $x,
+                        $y,
+                        $w,
+                        $h,
+                        '',
+                        '',
+                        $align,
+                        $resize,
+                        $dpi,
+                        $palign,
+                    );
                 }
-
-                $this->Image(
-                    $file,
-                    $x,
-                    $y,
-                    $w,
-                    $h,
-                    '',
-                    '',
-                    $align,
-                    $resize,
-                    $dpi,
-                    $palign,
-                );
+            } finally {
+                if ($temporary !== null) {
+                    @unlink($temporary);
+                }
             }
 
             return true;
@@ -205,8 +221,6 @@ abstract class Pdf extends Fpdi
 
     public function changeFontFamily(string $police): void
     {
-        $data = $this->rootPath . '/fonts';
-
         $this->SetFont($police);
     }
 

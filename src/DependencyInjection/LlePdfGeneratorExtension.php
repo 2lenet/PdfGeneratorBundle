@@ -36,6 +36,16 @@ class LlePdfGeneratorExtension extends Extension
         $container->setParameter('lle.pdf.path', $config['path']);
         $container->setParameter('lle.pdf.class', $config['class']);
         $container->setParameter('lle.pdf.unoserver', $config['unoserver']);
+        $container->setParameter('lle.pdf.preview_limit', $config['preview_limit']);
+
+        // images given by path: the project, the templates folder (a link to a shared folder of a deployment lies
+        // outside the project once resolved), and the folders of the configuration (relative to the project)
+        $project = (string)$container->getParameter('kernel.project_dir');
+        $container->setParameter('lle.pdf.image_roots', [
+            $project,
+            $project . '/' . $config['path'], // same rule as PdfGenerator::getPath()
+            ...array_map(fn (string $dir): string => str_starts_with($dir, '/') ? $dir : $project . '/' . $dir, $config['image_dirs']),
+        ]);
         $container->setParameter('lle.pdf.crudit.enabled', $config['crudit']['enabled']);
         $container->setParameter('lle.pdf.crudit.bin', $config['crudit']['bin']);
         $container->setParameter('lle.pdf.crudit.typst', $config['crudit']['typst']);

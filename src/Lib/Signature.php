@@ -10,6 +10,9 @@ class Signature
 
     private ?array $sgColor = null;
 
+    /** Image made by setPoints() in the temporary folder, deleted with the signature. */
+    private ?string $ownImage = null;
+
     public function __construct(
         private ?string $certificate = null,
         private ?string $password = null,
@@ -59,7 +62,7 @@ class Signature
         return $this;
     }
 
-    public function getPassword(): string
+    public function getPassword(): ?string
     {
         return $this->password;
     }
@@ -71,7 +74,7 @@ class Signature
         return $this;
     }
 
-    public function getCertificate(): string
+    public function getCertificate(): ?string
     {
         return $this->certificate;
     }
@@ -96,7 +99,7 @@ class Signature
 
     public function setPoints(array $pointsPolygones, ?array $position = null): self
     {
-        $tmpFile = tempnam(sys_get_temp_dir(), 'tmp');
+        $tmpFile = TemporaryFile::create('png');
         $image = imagecreate(200, 100);
 
         $bg = $this->bgColor
@@ -115,12 +118,30 @@ class Signature
         }
 
         imagepng($image, $tmpFile);
+        $this->setImage($tmpFile, $position);
+        $this->ownImage = $tmpFile;
 
-        return $this->setImage($tmpFile, $position);
+        return $this;
+    }
+
+    public function __destruct()
+    {
+        $this->deleteOwnImage();
+    }
+
+    private function deleteOwnImage(): void
+    {
+        if ($this->ownImage !== null) {
+            @unlink($this->ownImage);
+            $this->ownImage = null;
+        }
     }
 
     public function setImage(string $image, ?array $position = null): self
     {
+        if ($image !== $this->ownImage) {
+            $this->deleteOwnImage();
+        }
         $this->image = $image;
 
         return $this->setPosition($position ?? $this->position);

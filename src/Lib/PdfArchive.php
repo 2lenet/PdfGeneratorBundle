@@ -107,7 +107,7 @@ class PdfArchive extends Fpdi
         }
 
         $this->_put('/Type /EmbeddedFile');
-        $md = date("now");
+        $md = date('YmdHis');
 
         if (is_string($file_info['file']) && @is_file($file_info['file'])) {
             $fc = file_get_contents($file_info['file']);
@@ -211,7 +211,7 @@ class PdfArchive extends Fpdi
         $this->_put('<<');
         $this->_put('/Type /OutputIntent');
         $this->_put('/S /GTS_PDFA1');
-        $this->_put('/OuputCondition (sRGB)');
+        $this->_put('/OutputCondition (sRGB)');
         $this->_put('/OutputConditionIdentifier (Custom)');
         $this->_put('/DestOutputProfile ' . ($this->n + 1) . ' 0 R');
         $this->_put('/Info (sRGB V4 ICC)');
@@ -288,8 +288,9 @@ class PdfArchive extends Fpdi
     {
         parent::_puttrailer();
 
-        $created_id = md5((new \DateTime())->format("YmdHis"));
-        $modified_id = md5((new \DateTime())->format("YmdHis"));
+        // a new document: the two identifiers are equal, and differ from one document to another
+        $created_id = md5(random_bytes(16));
+        $modified_id = $created_id;
 
         $this->_put(sprintf('/ID [<%s><%s>]', $created_id, $modified_id));
     }
