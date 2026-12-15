@@ -43,7 +43,8 @@ jobs:
                     args: --profile --ignore-platform-reqs
 
             -   name: 'Audit dependencies (known vulnerabilities)'
-                run: composer audit
+                # abandoned packages are reported, not an error: doctrine/common comes from doctrine/orm, not from this bundle
+                run: composer audit --abandoned=report
 
             -   name: 'PHP CodeSniffer Validations'
                 run: vendor/bin/phpcs
