@@ -73,6 +73,11 @@
     "config": {
         "allow-plugins": {
             "dealerdirect/phpcodesniffer-composer-installer": true
+        },
+        "audit": {
+            "ignore": {
+                "PKSA-2q83-1815-s24b": "TCPDF < 7 follows HTTP redirects when it loads a remote resource (SSRF). The bundle never gives a URL to TCPDF (Pdf::drawImage refuses them); TCPDF 7 is a rewrite on tc-lib-pdf, to migrate on its own."
+            }
         }
     }
 }
