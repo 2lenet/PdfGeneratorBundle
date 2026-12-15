@@ -17,7 +17,7 @@
         "doctrine/doctrine-bundle": "^2.10 || ^3.0",
         "doctrine/orm": "^2.10 || ^3.0",
         "phpoffice/phpword": "^0.18",
-        "setasign/fpdf": "1.8.4",
+        "setasign/fpdf": "1.9.0",
         "setasign/fpdi": "^2.3.6",
         "symfony/framework-bundle": "^7.0 || ^8.0",
         "symfony/http-client-contracts": "^v3.4.0",
