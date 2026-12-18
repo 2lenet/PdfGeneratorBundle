@@ -89,7 +89,7 @@ Changes of behavior from the security audit:
 - **Dependencies**: `ext-zip`, `ext-dom`, `ext-libxml`, `ext-json` and `ext-mbstring` are now required (the checks of
   the template files and the import need them). `laminas/laminas-escaper`, `laminas/laminas-stdlib` and
   `symfony/dotenv` are no longer required by the bundle (unused; PhpWord brings the Laminas packages itself): if your
-  application uses them, require them yourself. The bundle conflicts with `2lenet/crudit-bundle` older than 1.20.
+  application uses them, require them yourself. The bundle conflicts with `2lenet/crudit-bundle` older than 1.24.2.
 
 - **The history of a deleted template is deleted with it** (rows of `lle_pdf_model_version` and copies in `.versions/`).
   Histories of templates deleted before 5.1 stay on disk and in the table, and are no longer downloadable: delete them
