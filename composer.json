@@ -16,7 +16,7 @@
         "alexanderpavlov/pdfmerger": "^1.0",
         "doctrine/doctrine-bundle": "^2.10 || ^3.0",
         "doctrine/orm": "^2.10 || ^3.0",
-        "phpoffice/phpword": "^0.18",
+        "phpoffice/phpword": "^1.4",
         "setasign/fpdf": "1.8.4",
         "setasign/fpdi": "^2.3.6",
         "symfony/framework-bundle": "^7.0 || ^8.0",
