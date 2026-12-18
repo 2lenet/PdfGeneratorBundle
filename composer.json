@@ -29,7 +29,7 @@
         "symfony/security-core": "^7.0 || ^8.0",
         "symfony/serializer": "^7.0 || ^8.0",
         "symfony/yaml": "^7.0 || ^8.0",
-        "tecnickcom/tcpdf": "^6.3",
+        "tecnickcom/tcpdf": "^7.0",
         "twig/twig": "^3.4.3",
         "vich/uploader-bundle": "^1.19 || ^2.0"
     },
